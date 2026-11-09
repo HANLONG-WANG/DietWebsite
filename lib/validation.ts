@@ -1,0 +1,122 @@
+import { z } from "zod";
+const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(
+    (v) =>
+      !isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v,
+    "日期无效",
+  );
+const n = z.number().finite().min(0).max(100000),
+  opt = n.nullable();
+const mode = z.enum(["cycle", "double", "transit", "yamato", "rest"]);
+const food = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1).max(120),
+  quantity: z.number().positive().max(100000),
+  unit: z.string().min(1).max(20),
+  basis: z.string().max(200),
+  source: z.string().max(200),
+  kcal: n,
+  protein: opt,
+  fat: opt,
+  carbs: opt,
+});
+const entry = food.extend({
+  meal: z.enum(["breakfast", "lunch", "dinner", "snack"]),
+  templateKey: z.string().optional(),
+});
+const snapshot = z.object({
+  weight: z.number().min(30).max(400),
+  height: z.number().min(100).max(250),
+  age: z.number().min(18).max(120),
+  sex: z.enum(["male", "female"]),
+  correction: z.number().min(-200).max(200),
+  model: z.string(),
+});
+export const reviewSchema = z.object({
+  id: z.string().min(1).max(100),
+  week: date,
+  generatedAt: z.string(),
+  sourceHash: z.string(),
+  kind: z.enum(["summary", "ai"]),
+  title: z.string().min(1).max(200),
+  sections: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(100),
+        text: z.string().min(1).max(10000),
+      }),
+    )
+    .min(1)
+    .max(10),
+});
+export const stateSchema = z.object({
+  profile: z.object({
+    height: z.number().min(100).max(250),
+    age: z.number().min(18).max(120),
+    sex: z.enum(["male", "female"]),
+    initialWeight: z.number().min(30).max(400),
+    startDate: date,
+    target: z.number().min(30).max(300),
+    schedule: z.array(mode).length(7),
+    calibration: z.boolean(),
+  }),
+  days: z
+    .record(
+      z.object({
+        date,
+        mode,
+        branch: z.enum(["fish", "pork"]),
+        entries: z.array(entry).max(200),
+        complete: z.boolean(),
+        activity: z.object({
+          cycling: n.nullable(),
+          workHours: z.number().min(0).max(24).nullable(),
+          extra: n,
+        }),
+        note: z.string().max(3000),
+        sleep: z.number().min(0).max(24).nullable(),
+        feeling: z.string().max(100),
+        snapshot,
+        updatedAt: z.string(),
+      }),
+    )
+    .refine(
+      (ds) => Object.entries(ds).every(([key, d]) => key === d.date),
+      "记录日期不一致",
+    ),
+  weights: z
+    .array(
+      z.object({
+        id: z.string(),
+        date,
+        kg: z.number().min(30).max(400),
+        note: z.string().max(500),
+      }),
+    )
+    .refine(
+      (ws) => new Set(ws.map((w) => w.date)).size === ws.length,
+      "同一天仅保留一次体重",
+    ),
+  foods: z.array(food),
+  meals: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string().min(1).max(120),
+      entries: z.array(entry),
+    }),
+  ),
+  reviews: z.array(reviewSchema),
+});
+export const envelopeSchema = z.object({
+  revision: z.number().int().min(0),
+  state: stateSchema,
+});
+export const reviewRequest = z.object({
+  week: date,
+  id: z.string().min(1).max(100),
+  sourceHash: z.string().optional(),
+  title: z.string().min(1).max(200).optional(),
+  sections: reviewSchema.shape.sections.optional(),
+});

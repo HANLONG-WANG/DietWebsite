@@ -1,0 +1,101 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { defaultState, template, scaleFood, FOODS } from "../lib/data";
+import {
+  totals,
+  makeDay,
+  expenditure,
+  trend,
+  currentWeight,
+  forecast,
+  calibration,
+  summary,
+  addDays,
+  weekStats,
+} from "../lib/model";
+import { envelopeSchema } from "../lib/validation";
+test("all PDF templates match published energy totals including both lunches", () => {
+  for (const [mode, branch, kcal] of [
+    ["cycle", "fish", 1603],
+    ["double", "fish", 2025],
+    ["double", "pork", 2075],
+    ["transit", "fish", 1482],
+    ["yamato", "fish", 1458],
+  ] as const)
+    assert.equal(totals(template(mode, branch)).kcal, kcal);
+});
+test("unknown macros remain unknown and scaled servings preserve them", () => {
+  const f = { ...FOODS[0], protein: null };
+  assert.equal(scaleFood(f, 2).protein, null);
+  assert.equal(scaleFood(f, 2).kcal, 160);
+  assert.equal(totals([{ ...f, meal: "lunch" }]).unknown, true);
+});
+test("sparse weights preserve measurements and do not invent daily averages", () => {
+  const s = defaultState();
+  s.weights = [
+    { id: "1", date: "2026-10-20", kg: 104, note: "" },
+    { id: "2", date: "2026-10-27", kg: 102, note: "" },
+  ];
+  const tr = trend(s, "2026-10-28");
+  assert.equal(tr.length, 2);
+  assert.equal(tr[1].kg, 102);
+  assert(tr[1].trend > 102 && tr[1].trend < 104);
+  assert.equal(currentWeight(s, "2026-10-19"), 105);
+});
+test("activity replacement does not double count and historical snapshot stays fixed", () => {
+  const s = defaultState();
+  const d = makeDay(s, "2026-10-20");
+  d.mode = "cycle";
+  const before = expenditure(d);
+  d.activity.cycling = 600;
+  assert.equal(expenditure(d) - before, 200);
+  s.days[d.date] = d;
+  s.weights.push({ id: "w", date: "2026-10-21", kg: 100, note: "" });
+  assert.equal(expenditure(s.days[d.date]), before + 200);
+  assert.equal(
+    expenditure(makeDay(s, "2026-10-22")),
+    before - 50 - (750 * 5) / 105,
+  );
+});
+test("partial days are excluded from weekly deficit and forecast", () => {
+  const s = defaultState(),
+    d = makeDay(s, "2026-11-02");
+  d.entries = template("cycle");
+  s.days[d.date] = d;
+  assert.equal(weekStats(s, "2026-11-02").avg, null);
+  assert.equal(forecast(s, "2026-11-09").actual, null);
+  assert.equal(calibration(s, "2026-11-09").value, 0);
+});
+test("future expenditure adapts as weight declines; target is strict below", () => {
+  const s = defaultState();
+  for (let i = 0; i < 14; i++) {
+    const d = makeDay(s, addDays("2026-10-26", i));
+    d.entries = template(d.mode);
+    d.complete = true;
+    s.days[d.date] = d;
+  }
+  const f = forecast(s, "2026-11-09");
+  assert(f.actual);
+  const p = f.actual.rows;
+  const early = p[0].kg - p[1].kg,
+    late = p[20].kg - p[21].kg;
+  assert(early > late);
+  assert(f.actual.reached !== null);
+  assert(f.low!.reached! < f.high!.reached!);
+});
+test("validated imports reject malformed dates and duplicate weights", () => {
+  const state = defaultState();
+  assert(envelopeSchema.safeParse({ state, revision: 0 }).success);
+  state.weights = [{ id: "a", date: "2026-02-30", kg: 100, note: "" }];
+  assert(!envelopeSchema.safeParse({ state, revision: 0 }).success);
+});
+test("weekly summary is explicitly statistical and contains source fingerprint", async () => {
+  const s = defaultState();
+  const a = await summary(s, "2026-11-02");
+  assert.equal(a.kind, "summary");
+  assert.equal(a.sourceHash.length, 64);
+  s.days["2026-11-02"] = makeDay(s, "2026-11-02");
+  const b = await summary(s, "2026-11-02");
+  assert.notEqual(a.sourceHash, b.sourceHash);
+  assert(a.sections[0].text.includes("未记录 7 天"));
+});

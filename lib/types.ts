@@ -1,0 +1,67 @@
+export type Mode = "cycle" | "double" | "transit" | "yamato" | "rest";
+export type Meal = "breakfast" | "lunch" | "dinner" | "snack";
+export type Nutrients = {
+  kcal: number;
+  protein: number | null;
+  fat: number | null;
+  carbs: number | null;
+};
+export type Food = Nutrients & {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  basis: string;
+  source: string;
+};
+export type Entry = Food & { meal: Meal; templateKey?: string };
+export type Profile = {
+  height: number;
+  age: number;
+  sex: "male" | "female";
+  initialWeight: number;
+  startDate: string;
+  target: number;
+  schedule: Mode[];
+  calibration: boolean;
+};
+export type Snapshot = {
+  weight: number;
+  height: number;
+  age: number;
+  sex: "male" | "female";
+  correction: number;
+  model: string;
+};
+export type Day = {
+  date: string;
+  mode: Mode;
+  branch: "fish" | "pork";
+  entries: Entry[];
+  complete: boolean;
+  activity: { cycling: number | null; workHours: number | null; extra: number };
+  note: string;
+  sleep: number | null;
+  feeling: string;
+  snapshot: Snapshot;
+  updatedAt: string;
+};
+export type Weight = { id: string; date: string; kg: number; note: string };
+export type Review = {
+  id: string;
+  week: string;
+  generatedAt: string;
+  sourceHash: string;
+  kind: "summary" | "ai";
+  title: string;
+  sections: { title: string; text: string }[];
+};
+export type State = {
+  profile: Profile;
+  days: Record<string, Day>;
+  weights: Weight[];
+  foods: Food[];
+  meals: { id: string; name: string; entries: Entry[] }[];
+  reviews: Review[];
+};
+export type Envelope = { state: State; revision: number };
