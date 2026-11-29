@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, Check, Clock3, ImagePlus, X } from "lucide-react";
 import { MEALS } from "../lib/data";
 import type { Meal } from "../lib/types";
@@ -84,13 +84,19 @@ export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; o
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const input = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const libraryInput = useRef<HTMLInputElement>(null);
   const submissionId = useRef("");
   function select(next: File[]) {
     if (next.length > 4) { setNotice("每组最多 4 张照片，请减少选择数量。"); return; }
     setNotice("");
     submissionId.current = crypto.randomUUID();
     setFiles(next);
+  }
+  function addPhotos(event: ChangeEvent<HTMLInputElement>) {
+    const selected = Array.from(event.target.files ?? []);
+    if (selected.length) select([...files, ...selected]);
+    event.target.value = "";
   }
   async function upload() {
     setBusy(true);
@@ -111,24 +117,23 @@ export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; o
   return <div className="modal-body photo-editor">
     <p className="eyebrow">{day} · {MEALS[meal]}</p>
     <h2>拍照记录</h2>
-    <p className="quiet">同一餐的食物、包装和营养表可以一起上传。识别后会自动记入{MEALS[meal]}。</p>
-    <input type="file" hidden multiple accept="image/*" ref={input} onChange={e => {
-      const selected = Array.from(e.target.files ?? []);
-      if (selected.length) select([...files, ...selected]);
-      e.target.value = "";
-    }} />
-    {files.length === 0
-      ? <button className="photo-picker" onClick={() => input.current?.click()}>
-          <span className="photo-camera"><Camera size={23} /></span>
-          <strong>选择照片</strong><small>每组最多 4 张</small>
-        </button>
-      : <>
-          <div className="photo-selection-head"><strong>已选照片</strong><span>{files.length} / 4</span></div>
-          <div className="photo-selection">{files.map((file, i) =>
-            <SelectedPhoto key={i} index={i} file={file} busy={busy} remove={() => select(files.filter((_, n) => n !== i))} />)}
-            {files.length < 4 && <button className="photo-add" disabled={busy} onClick={() => input.current?.click()}><ImagePlus size={19} />继续添加</button>}
-          </div>
-        </>}
+    <p className="quiet">食物、包装和营养表可一起记录，每组最多 4 张。识别后会自动记入{MEALS[meal]}。</p>
+    <input type="file" hidden accept="image/*" capture="environment" ref={cameraInput} onChange={addPhotos} />
+    <input type="file" hidden multiple accept="image/*" ref={libraryInput} onChange={addPhotos} />
+    {files.length > 0 && <>
+      <div className="photo-selection-head"><strong>已选照片</strong><span>{files.length} / 4</span></div>
+      <div className="photo-selection">{files.map((file, i) =>
+        <SelectedPhoto key={i} index={i} file={file} busy={busy} remove={() => select(files.filter((_, n) => n !== i))} />)}
+      </div>
+    </>}
+    {files.length < 4 && <div className="photo-sources">
+      <button type="button" className="photo-picker" disabled={busy} onClick={() => cameraInput.current?.click()}>
+        <Camera size={22} /><strong>{files.length ? "再拍一张" : "拍照"}</strong>
+      </button>
+      <button type="button" className="photo-picker" disabled={busy} onClick={() => libraryInput.current?.click()}>
+        <ImagePlus size={22} /><strong>从相册选择</strong>
+      </button>
+    </div>}
     {notice && <p className="notice" role="alert">{notice}</p>}
     <button className="primary" disabled={busy || !files.length} onClick={upload}>
       {busy ? "正在上传…" : "上传到" + MEALS[meal]}
