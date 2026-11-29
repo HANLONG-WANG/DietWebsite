@@ -1,5 +1,5 @@
 import { z } from "zod";
-const date = z
+export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine(
@@ -22,8 +22,9 @@ const food = z.object({
   fat: opt,
   carbs: opt,
 });
+export const mealSchema = z.enum(["breakfast", "lunch", "dinner", "snack"]);
 const entry = food.extend({
-  meal: z.enum(["breakfast", "lunch", "dinner", "snack"]),
+  meal: mealSchema,
   templateKey: z.string().optional(),
 });
 const snapshot = z.object({
@@ -119,4 +120,13 @@ export const reviewRequest = z.object({
   sourceHash: z.string().optional(),
   title: z.string().min(1).max(200).optional(),
   sections: reviewSchema.shape.sections.optional(),
+});
+
+export const photoResult = z.object({
+  id: z.string().uuid(),
+  items: z.array(food.omit({ id: true }).extend({
+    basis: z.string().trim().min(1).max(200),
+    source: z.string().trim().min(1).max(200),
+    method: z.enum(["label", "lookup", "estimate"]),
+  })).min(1).max(50),
 });

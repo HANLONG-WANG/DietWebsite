@@ -2257,3 +2257,15 @@ details a {
   }
 }
 @media(max-width:700px){.daily-grid>.summary-column{display:contents}.daily-grid>.food-column{grid-row:2}.daily-grid .energy-card{grid-row:1}.daily-grid .weight-card{grid-row:3}}
+
+.photo-journal h3, .photo-controls, .photo-row, .photo-row div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.photo-journal h3 { margin: 0; }
+.photo-controls { margin: 0.8rem 0; }
+.photo-controls input { max-width: 100%; min-width: 0; flex: 1 1 11rem; }
+.photo-row { justify-content: space-between; padding-top: 0.6rem; font-size: 0.86rem; }
+.photo-row img { display: block; width: 2.7rem; height: 2.7rem; border-radius: 0.45rem; object-fit: cover; }

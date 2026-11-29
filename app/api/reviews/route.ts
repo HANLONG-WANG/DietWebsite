@@ -1,5 +1,4 @@
-import { env } from "cloudflare:workers";
-import { getChatGPTUser } from "../../chatgpt-auth";
+import { serviceIdentity } from "../../../lib/service-identity";
 import {
   load,
   save,
@@ -19,21 +18,9 @@ import {
   today,
 } from "../../../lib/model";
 export const dynamic = "force-dynamic";
-async function identity() {
-  const user = await getChatGPTUser();
-  if (user) return user.userId;
-  // Only enable on a verified owner-private Sites deployment. Dispatch validates
-  // OAI-Sites-Authorization before forwarding service requests; never expose this Worker publicly.
-  if (
-    (env as unknown as Record<string, string>).WEEKLY_SERVICE_ENABLED ===
-    "owner-private"
-  )
-    return null;
-  throw new HttpError(401, "请先使用 ChatGPT 登录");
-}
 export async function GET(request: Request) {
   try {
-    const id = await identity();
+    const id = await serviceIdentity();
     const { state } = await load(id);
     const week = new URL(request.url).searchParams.get("week");
     if (!week || !/^\d{4}-\d{2}-\d{2}$/.test(week) || monday(week) !== week)
@@ -57,7 +44,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     sameOrigin(request);
-    const owner = await identity();
+    const owner = await serviceIdentity();
     const body = reviewRequest.safeParse(await request.json());
     if (!body.success) throw new HttpError(400, "周报格式不正确");
     const input = body.data;

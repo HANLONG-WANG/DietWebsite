@@ -42,6 +42,7 @@ import {
   BookOpen,
   SlidersHorizontal,
 } from "lucide-react";
+import { PhotoJournal } from "./photo-journal";
 import { Dialog } from "radix-ui";
 import {
   ResponsiveContainer,
@@ -674,6 +675,14 @@ export default function Dashboard({ userId }: { userId: string }) {
                       {message}
                     </p>
                   )}
+                  <PhotoJournal key={date} day={date} onRecorded={async () => {
+                    if (dirty.current || saving.current) return;
+                    const before = latest.current;
+                    const response = await fetch("/api/state", { cache: "no-store" });
+                    if (!response.ok) throw Error("无法刷新记录");
+                    const updated: Envelope = await response.json();
+                    if (before === latest.current && !dirty.current && updated.revision > (before?.revision ?? 0)) replace(updated);
+                  }} />
                   {(Object.keys(MEALS) as Meal[]).map((meal, index) => {
                     const entries = d.entries.filter((e) => e.meal === meal),
                       recommended = plan.filter((e) => e.meal === meal),
@@ -1243,7 +1252,7 @@ function FoodEditor({
   onSave: (f: Food, favorite: boolean) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState("library"),
+  const [tab, setTab] = useState(entry?.id.startsWith("photo-") ? "manual" : "library"),
     [query, setQuery] = useState(""),
     [selected, setSelected] = useState<Food | undefined>(entry),
     [quantity, setQuantity] = useState(String(entry?.quantity ?? 1));
@@ -2478,7 +2487,7 @@ function SettingsPanel({
       <div className="two-columns">
         <section className="card">
           <h2>带走你的记录</h2>
-          <p>完整备份包含饮食、体重、个人设置和所有周报版本。</p>
+          <p>备份包含已入账的饮食、体重、个人设置和周报。已上传的照片与待识别任务保存在站点中，单独管理。</p>
           <div className="chips">
             <Button
               onClick={() =>

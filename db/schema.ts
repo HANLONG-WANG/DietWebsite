@@ -7,3 +7,13 @@ export const journal = sqliteTable("journal", {
   revision: integer("revision").notNull().default(0),
   updatedAt: text("updated_at").notNull(),
 });
+
+export const foodPhotos = sqliteTable("food_photos", {
+  id: text("id").primaryKey(),
+  ownerId: text("owner_id").notNull(),
+  day: text("day").notNull(),
+  meal: text("meal").notNull(),
+  images: text("images").notNull(),
+  createdAt: text("created_at").notNull(),
+  completedAt: text("completed_at"),
+});
