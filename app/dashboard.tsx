@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   Leaf,
+  Camera,
   LayoutDashboard,
   CalendarDays,
   ChartNoAxesCombined,
@@ -42,7 +43,7 @@ import {
   BookOpen,
   SlidersHorizontal,
 } from "lucide-react";
-import { PhotoJournal } from "./photo-journal";
+import { MealPhotos, PhotoEditor, useDayPhotos } from "./photo-journal";
 import { Dialog } from "radix-ui";
 import {
   ResponsiveContainer,
@@ -318,6 +319,14 @@ export default function Dashboard({ userId }: { userId: string }) {
     window.addEventListener("beforeunload", listener);
     return () => window.removeEventListener("beforeunload", listener);
   }, []);
+  const photos = useDayPhotos(data && page === "today" ? date : null, async () => {
+    if (dirty.current || saving.current) return;
+    const before = latest.current;
+    const response = await fetch("/api/state", { cache: "no-store" });
+    if (!response.ok) throw Error("无法刷新记录");
+    const updated: Envelope = await response.json();
+    if (before === latest.current && !dirty.current && updated.revision > (before?.revision ?? 0)) replace(updated);
+  });
   const close = () => setModal(null);
   if (!data)
     return (
@@ -675,14 +684,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                       {message}
                     </p>
                   )}
-                  <PhotoJournal key={date} day={date} onRecorded={async () => {
-                    if (dirty.current || saving.current) return;
-                    const before = latest.current;
-                    const response = await fetch("/api/state", { cache: "no-store" });
-                    if (!response.ok) throw Error("无法刷新记录");
-                    const updated: Envelope = await response.json();
-                    if (before === latest.current && !dirty.current && updated.revision > (before?.revision ?? 0)) replace(updated);
-                  }} />
+                  {photos.listError && <button className="text-button" onClick={photos.reload}>照片状态读取失败 · 重试</button>}
                   {(Object.keys(MEALS) as Meal[]).map((meal, index) => {
                     const entries = d.entries.filter((e) => e.meal === meal),
                       recommended = plan.filter((e) => e.meal === meal),
@@ -788,14 +790,18 @@ export default function Dashboard({ userId }: { userId: string }) {
                             )}
                           </div>
                         )}
+                        <MealPhotos jobs={photos.jobs.filter(job => job.meal === meal)} />
                         <div className="meal-actions">
-                          <button
-                            className="text-button"
-                            onClick={() => foodModal(meal)}
-                          >
-                            <Plus size={16} />
-                            添加食物
-                          </button>
+                          <div>
+                            <button className="text-button" onClick={() => foodModal(meal)}>
+                              <Plus size={16} /> 添加食物
+                            </button>
+                            <button className="text-button" onClick={() => setModal(
+                              <PhotoEditor day={date} meal={meal} onSaved={() => { photos.reload(); close(); }} />
+                            )}>
+                              <Camera size={16} /> 拍照记录
+                            </button>
+                          </div>
                           <div>
                             {entries.length > 0 && (
                               <button

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Camera } from "lucide-react";
+import { Camera, Check, Clock3, ImagePlus, X } from "lucide-react";
 import { MEALS } from "../lib/data";
 import type { Meal } from "../lib/types";
 
@@ -26,39 +26,72 @@ async function preparePhoto(file: File) {
     throw Error("照片过大，请裁切后重试。");
   } finally { URL.revokeObjectURL(url); }
 }
-export function PhotoJournal({ day, onRecorded }: { day: string; onRecorded: () => Promise<void> }) {
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", timeZone: "Asia/Tokyo" }).format(new Date()));
-  const [meal, setMeal] = useState<Meal>(hour < 10 ? "breakfast" : hour < 15 ? "lunch" : hour < 21 ? "dinner" : "snack");
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [listError, setListError] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const submissionId = useRef("");
-  const onDone = useRef(onRecorded);
-  onDone.current = onRecorded;
+export function useDayPhotos(day: string | null, onRecorded: () => Promise<void>) {
+  const [result, setResult] = useState<{ day: string; jobs: Job[] }>();
+  const [listError, setListError] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const onDone = useRef(onRecorded);
   const lastDone = useRef("");
+  onDone.current = onRecorded;
   useEffect(() => {
+    if (!day) return;
     let active = true;
     const sync = async () => {
       try {
         const res = await fetch("/api/food-photos?day=" + day, { cache: "no-store" });
         if (!res.ok) throw Error("照片状态读取失败");
-        const data: { jobs: Job[] } = await res.json();
+        const { jobs }: { jobs: Job[] } = await res.json();
         if (!active) return;
-        setJobs(data.jobs);
-        const done = data.jobs.filter(j => j.status === "done").map(j => j.id).join(",");
+        setResult({ day, jobs });
+        const done = jobs.filter(j => j.status === "done").map(j => j.id).join(",");
         if (done && done !== lastDone.current) await onDone.current();
-        if (active) { lastDone.current = done; setListError(""); }
-      } catch { if (active) setListError("暂时无法刷新照片记录"); }
+        if (active) { lastDone.current = done; setListError(false); }
+      } catch { if (active) setListError(true); }
     };
     void sync();
     const timer = window.setInterval(() => { if (!document.hidden) void sync(); }, 60000);
     window.addEventListener("focus", sync);
     return () => { active = false; clearInterval(timer); window.removeEventListener("focus", sync); };
   }, [day, refresh]);
+  return { jobs: result?.day === day ? result.jobs : [], listError, reload: () => setRefresh(n => n + 1) };
+}
+
+export function MealPhotos({ jobs }: { jobs: Job[] }) {
+  return jobs.map(job => <div className="meal-photos" key={job.id}>
+    <div className="meal-photo-links">{job.images.map((src, i) =>
+      <a key={src} href={src} target="_blank" rel="noreferrer">
+        <img src={src} loading="lazy" alt={`查看${MEALS[job.meal]}照片 ${i + 1}`} />
+      </a>)}</div>
+    <span>{job.status === "done" ? <Check size={14} /> : <Clock3 size={14} />}
+      {job.status === "done" ? "已入账" : "待识别"}</span>
+  </div>);
+}
+
+function SelectedPhoto({ file, index, busy, remove }: { file: File; index: number; busy: boolean; remove: () => void }) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <div className="selected-photo">
+    {src && <img src={src} alt={`待上传照片 ${index + 1}`} />}
+    <button type="button" className="photo-remove" disabled={busy} aria-label={`移除照片 ${index + 1}`} onClick={remove}><X size={15} /></button>
+  </div>;
+}
+
+export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; onSaved: () => void }) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const submissionId = useRef("");
+  function select(next: File[]) {
+    if (next.length > 4) { setNotice("每组最多 4 张照片，请减少选择数量。"); return; }
+    setNotice("");
+    submissionId.current = crypto.randomUUID();
+    setFiles(next);
+  }
   async function upload() {
     setBusy(true);
     setNotice("");
@@ -71,33 +104,34 @@ export function PhotoJournal({ day, onRecorded }: { day: string; onRecorded: () 
       const res = await fetch("/api/food-photos", { method: "POST", body: form });
       const result = await res.json() as { error?: string };
       if (!res.ok) throw Error(result.error || "照片未能上传，请重试");
-      setFiles([]);
-      if (input.current) input.current.value = "";
-      setNotice("照片已保存，等待识别。结果会自动记入这餐。");
-      setRefresh(n => n + 1);
+      onSaved();
     } catch (err) { setNotice(err instanceof Error ? err.message : "上传失败，请重试"); }
     finally { setBusy(false); }
   }
-  return <section className="meal-card photo-journal">
-    <h3><Camera size={19} /> 拍照记饮食</h3>
-    <p className="quiet">拍下餐食、包装或营养表。同一餐的不同角度可以一起上传，每组最多 4 张。</p>
-    <div className="photo-controls">
-      <select aria-label="照片所属餐次" disabled={busy} value={meal} onChange={e => { setMeal(e.target.value as Meal); submissionId.current = crypto.randomUUID(); }}>
-        {Object.entries(MEALS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select>
-      <input type="file" aria-label="选择餐食照片" multiple accept="image/*" disabled={busy} ref={input} onChange={e => {
-        const selection = Array.from(e.target.files ?? []);
-        setFiles(selection);
-        setNotice(selection.length > 4 ? "每组最多 4 张，请重新选择。" : "");
-        submissionId.current = crypto.randomUUID();
-      }} />
-      <button className="primary" disabled={busy || !files.length || files.length > 4} onClick={upload}>{busy ? "正在上传…" : "上传记录"}</button>
-    </div>
-    {notice && <p role="status">{notice}</p>}
-    {listError && <button className="text-button" onClick={() => setRefresh(n => n + 1)}>{listError} · 重试</button>}
-    {jobs.map(job => <div className="photo-row" key={job.id}>
-      <div>{job.images.map((src, i) => <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} loading="lazy" alt={`${MEALS[job.meal]}照片 ${i + 1}`} /></a>)}</div>
-      <span>{MEALS[job.meal]} · {job.status === "done" ? "已入账" : "待识别"}</span>
-    </div>)}
-  </section>;
+  return <div className="modal-body photo-editor">
+    <p className="eyebrow">{day} · {MEALS[meal]}</p>
+    <h2>拍照记录</h2>
+    <p className="quiet">同一餐的食物、包装和营养表可以一起上传。识别后会自动记入{MEALS[meal]}。</p>
+    <input type="file" hidden multiple accept="image/*" ref={input} onChange={e => {
+      const selected = Array.from(e.target.files ?? []);
+      if (selected.length) select([...files, ...selected]);
+      e.target.value = "";
+    }} />
+    {files.length === 0
+      ? <button className="photo-picker" onClick={() => input.current?.click()}>
+          <span className="photo-camera"><Camera size={23} /></span>
+          <strong>选择照片</strong><small>每组最多 4 张</small>
+        </button>
+      : <>
+          <div className="photo-selection-head"><strong>已选照片</strong><span>{files.length} / 4</span></div>
+          <div className="photo-selection">{files.map((file, i) =>
+            <SelectedPhoto key={i} index={i} file={file} busy={busy} remove={() => select(files.filter((_, n) => n !== i))} />)}
+            {files.length < 4 && <button className="photo-add" disabled={busy} onClick={() => input.current?.click()}><ImagePlus size={19} />继续添加</button>}
+          </div>
+        </>}
+    {notice && <p className="notice" role="alert">{notice}</p>}
+    <button className="primary" disabled={busy || !files.length} onClick={upload}>
+      {busy ? "正在上传…" : "上传到" + MEALS[meal]}
+    </button>
+  </div>;
 }

@@ -2258,14 +2258,39 @@ details a {
 }
 @media(max-width:700px){.daily-grid>.summary-column{display:contents}.daily-grid>.food-column{grid-row:2}.daily-grid .energy-card{grid-row:1}.daily-grid .weight-card{grid-row:3}}
 
-.photo-journal h3, .photo-controls, .photo-row, .photo-row div {
+.meal-actions { flex-wrap: wrap; gap: 4px 14px; }
+.meal-actions > div { flex-wrap: wrap; }
+.meal-photos, .meal-photo-links, .meal-photos > span, .photo-selection-head {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 6px;
 }
-.photo-journal h3 { margin: 0; }
-.photo-controls { margin: 0.8rem 0; }
-.photo-controls input { max-width: 100%; min-width: 0; flex: 1 1 11rem; }
-.photo-row { justify-content: space-between; padding-top: 0.6rem; font-size: 0.86rem; }
-.photo-row img { display: block; width: 2.7rem; height: 2.7rem; border-radius: 0.45rem; object-fit: cover; }
+.meal-photos { justify-content: space-between; padding: 0 21px 12px; }
+.meal-photo-links { flex-wrap: wrap; }
+.meal-photo-links img { display: block; width: 38px; height: 38px; border-radius: 6px; object-fit: cover; }
+.meal-photos > span, .photo-selection-head span { color: var(--muted); font-size: 12px; }
+.photo-picker, .photo-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--bg);
+  color: var(--green);
+  border: 1px dashed #abbba6;
+  border-radius: 10px;
+}
+.photo-picker { width: 100%; padding: 22px 12px; }
+.photo-picker:hover, .photo-add:hover { background: var(--soft); border-color: var(--green); }
+.photo-camera { display: grid; place-items: center; width: 42px; height: 42px; background: var(--soft); border-radius: 12px; }
+.photo-picker strong, .photo-selection-head strong { font-size: 14px; }
+.photo-picker small { color: var(--muted); font-size: 12px; }
+.photo-selection-head { justify-content: space-between; margin-bottom: 8px; }
+.photo-selection { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.selected-photo, .photo-add { position: relative; aspect-ratio: 1; }
+.selected-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.photo-remove { position: absolute; right: 3px; top: 3px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--white); color: var(--ink); }
+.photo-add { font-size: 11px; }
+@media (max-width: 700px) {
+  .meal-photos { padding-inline: 16px; }
+}
