@@ -433,12 +433,12 @@ export default function Dashboard({ userId }: { userId: string }) {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="/" aria-label="余量首页">
+        <a className="brand" href="/" aria-label="朝夕食记首页">
           <span>
             <Leaf size={24} />
           </span>
           <div>
-            余量<small>DAILY BALANCE</small>
+            朝夕食记<small>FOOD JOURNAL</small>
           </div>
         </a>
         <div className="nav-caption">我的减脂手记</div>
@@ -529,7 +529,7 @@ export default function Dashboard({ userId }: { userId: string }) {
               <Button onClick={persist}>重试保存</Button>
               <Button
                 onClick={() =>
-                  download(latest.current, `余量-未提交草稿-${today()}.json`)
+                  download(latest.current, `朝夕食记-未提交草稿-${today()}.json`)
                 }
               >
                 导出草稿
@@ -1198,7 +1198,7 @@ export default function Dashboard({ userId }: { userId: string }) {
           )}
           <footer className="footer">
             <Leaf size={13} />
-            <span>余量 · 留意生活里的每一点变化</span>
+            <span>朝夕食记 · 留意生活里的每一点变化</span>
             <span>估算供个人记录参考</span>
           </footer>
         </div>
@@ -2274,7 +2274,7 @@ function SettingsPanel({
         setNotice("已载入备份，正在保存。");
       }
     } catch {
-      setNotice("文件不是有效的余量备份，当前记录未改变。");
+      setNotice("文件不是有效的朝夕食记备份，当前记录未改变。");
     }
   }
   return (
@@ -2482,7 +2482,7 @@ function SettingsPanel({
           <div className="chips">
             <Button
               onClick={() =>
-                download(envelope, `余量-完整备份-${today()}.json`)
+                download(envelope, `朝夕食记-完整备份-${today()}.json`)
               }
             >
               <Download size={16} />

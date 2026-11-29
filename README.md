@@ -1,4 +1,4 @@
-# 余量 · 每日减脂手记
+# 朝夕食记
 
 手机、平板和电脑均可使用的个人饮食与体重记录网站。源码位于本目录。用户已于 2026-11-09 批准发布为仅所有者可访问的 Sites 网站；站点 ID 记录在 `.openai/hosting.json`。线上地址：https://yuliang-daily-balance.wanghanlong2003422.chatgpt.site 。发布与自动任务的实际状态以 Sites 为准。
 
