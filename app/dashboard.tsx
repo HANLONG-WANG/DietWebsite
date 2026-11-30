@@ -224,7 +224,8 @@ export default function Dashboard({ userId }: { userId: string }) {
     [status, setStatus] = useState("loading"),
     [message, setMessage] = useState(""),
     [modal, setModal] = useState<ReactNode>(null),
-    [queue, setQueue] = useState(false);
+    [queue, setQueue] = useState(false),
+    [deletingPhoto, setDeletingPhoto] = useState(false);
   const latest = useRef<Envelope | null>(null),
     saving = useRef(false),
     dirty = useRef(false),
@@ -332,6 +333,24 @@ export default function Dashboard({ userId }: { userId: string }) {
     const updated: Envelope = await response.json();
     if (before === latest.current && !dirty.current && updated.revision > (before?.revision ?? 0)) replace(updated);
   });
+  async function deletePhoto(id: string, entryId?: string) {
+    const params = new URLSearchParams({ id });
+    if (entryId) params.set("entryId", entryId);
+    setDeletingPhoto(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/food-photos?${params}`, { method: "DELETE" });
+      if (!response.ok) {
+        const result = await response.json() as { error?: string };
+        throw Error(result.error || "删除食品失败");
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "删除食品失败");
+    } finally {
+      photos.reload();
+      setDeletingPhoto(false);
+    }
+  }
   const close = () => setModal(null);
   if (!data)
     return (
@@ -354,6 +373,14 @@ export default function Dashboard({ userId }: { userId: string }) {
       st.days[date] = { ...fn(old), updatedAt: new Date().toISOString() };
       return st;
     });
+  }
+  function deleteEntry(entry: Entry) {
+    const job = photos.jobs.find(j => entry.id.startsWith(`photo-${j.id}-`));
+    if (job) {
+      void deletePhoto(job.id, entry.id);
+      return;
+    }
+    updateDay(day => ({ ...day, complete: false, entries: day.entries.filter(e => e.id !== entry.id) }));
   }
   function addEntries(entries: Entry[]) {
     updateDay((day) => ({
@@ -769,6 +796,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                                     {Math.round(e.quantity * 10) / 10} {e.unit}{" "}
                                     · {e.basis}
                                   </small>
+                                  {e.note && <small>{e.note}</small>}
                                 </button>
                                 <span>
                                   {round(e.kcal)} <small>kcal</small>
@@ -776,15 +804,8 @@ export default function Dashboard({ userId }: { userId: string }) {
                                 <button
                                   className="icon-button"
                                   aria-label={`删除${e.name}`}
-                                  onClick={() =>
-                                    updateDay((x) => ({
-                                      ...x,
-                                      complete: false,
-                                      entries: x.entries.filter(
-                                        (f) => f.id !== e.id,
-                                      ),
-                                    }))
-                                  }
+                                  disabled={e.id.startsWith("photo-") && (deletingPhoto || status !== "saved" || !photos.loaded || photos.listError)}
+                                  onClick={() => deleteEntry(e)}
                                 >
                                   <X size={15} />
                                 </button>
@@ -813,7 +834,8 @@ export default function Dashboard({ userId }: { userId: string }) {
                             )}
                           </div>
                         )}
-                        <MealPhotos jobs={photos.jobs.filter(job => job.meal === meal)} />
+                        <MealPhotos jobs={photos.jobs.filter(job => job.meal === meal)}
+                          disabled={deletingPhoto || status !== "saved"} onDelete={deletePhoto} />
                         <div className="meal-actions">
                           <div>
                             <button className="text-button" onClick={() => foodModal(meal)}>

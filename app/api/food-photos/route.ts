@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { serviceIdentity } from "../../../lib/service-identity";
-import { errorResponse, HttpError, load, sameOrigin } from "../../../lib/storage";
+import { errorResponse, HttpError, load, save, sameOrigin } from "../../../lib/storage";
 import { date, mealSchema, photoResult } from "../../../lib/validation";
 import { jpegBuffers, readImage, storeImages } from "../../../lib/uploaded-images";
 import { makeDay } from "../../../lib/model";
@@ -13,20 +13,20 @@ const headers = { "Cache-Control": "private, no-store" };
 const json = (value: unknown) => Response.json(value, { headers });
 type Job = {
   id: string; owner_id: string; day: string; meal: Meal;
-  note: string | null; images: string; created_at: string; completed_at: string | null;
+  note: string | null; deleting: number; images: string; created_at: string; completed_at: string | null;
 };
 function describe(job: Job) {
   const keys: string[] = JSON.parse(job.images);
   return {
-    id: job.id, day: job.day, meal: job.meal, status: job.completed_at ? "done" : "pending",
+    id: job.id, day: job.day, meal: job.meal, status: job.deleting ? "deleting" : job.completed_at ? "done" : "pending",
     grouping: job.note === null ? "legacy" : "food", note: job.note,
-    images: keys.map((_, i) => `/api/food-photos?id=${job.id}&image=${i}`),
+    images: job.deleting ? [] : keys.map((_, i) => `/api/food-photos?id=${job.id}&image=${i}`),
   };
 }
 async function findJob(id: string, owner: string | null) {
   const job = await env.DB!.prepare("SELECT * FROM food_photos WHERE id=?")
     .bind(id).first<Job>();
-  if (!job || (owner && job.owner_id !== owner)) throw new HttpError(404, "找不到这组照片");
+  if (!job || job.deleting || (owner && job.owner_id !== owner)) throw new HttpError(404, "找不到这组照片");
   return job;
 }
 export async function GET(request: Request) {
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
     if (day !== null && !date.safeParse(day).success) throw new HttpError(400, "日期无效");
     const query = day
       ? env.DB!.prepare("SELECT * FROM food_photos WHERE day=? AND (? IS NULL OR owner_id=?) ORDER BY created_at").bind(day, owner, owner)
-      : env.DB!.prepare("SELECT * FROM food_photos WHERE completed_at IS NULL AND (? IS NULL OR owner_id=?) AND id>? ORDER BY id LIMIT 20").bind(owner, owner, params.get("after") ?? "");
+      : env.DB!.prepare("SELECT * FROM food_photos WHERE completed_at IS NULL AND deleting=0 AND (? IS NULL OR owner_id=?) AND id>? ORDER BY id LIMIT 20").bind(owner, owner, params.get("after") ?? "");
     const { results } = await query.all<Job>();
     return json({ instructions: "/photo-agent.md", jobs: results.map(describe), next: !day && results.length === 20 ? results.at(-1)!.id : null });
   } catch (e) { return errorResponse(e); }
@@ -86,9 +86,9 @@ export async function PUT(request: Request) {
     const { state, revision } = await load(job.owner_id);
     const day = state.days[job.day] ?? makeDay(state, job.day);
     const labels = { label: "标签识别", lookup: "资料查算", estimate: "照片估算" };
-    for (const [i, { method, ...food }] of body.data.items.entries()) {
+    for (const [i, { method, note = job.note, ...food }] of body.data.items.entries()) {
       day.entries.push({
-        ...food, ...(job.note ? { note: job.note } : {}), basis: `${labels[method]} · ${food.basis}`.slice(0, 200),
+        ...food, ...(note ? { note } : {}), basis: `${labels[method]} · ${food.basis}`.slice(0, 200),
         meal: job.meal, id: `photo-${job.id}-${i}`,
       });
     }
@@ -100,8 +100,9 @@ export async function PUT(request: Request) {
     // The queue transition and revision-checked journal write share one D1 transaction.
     const db = env.DB!;
     const [claimed] = await db.batch([
-      db.prepare(`UPDATE food_photos SET completed_at=? WHERE id=? AND completed_at IS NULL
-        AND COALESCE((SELECT revision FROM journal WHERE id='personal'),0)=?`).bind(now, job.id, revision),
+      db.prepare(`UPDATE food_photos SET completed_at=?, note=CASE WHEN note IS NULL THEN NULL ELSE ? END
+        WHERE id=? AND completed_at IS NULL AND deleting=0
+        AND COALESCE((SELECT revision FROM journal WHERE id='personal'),0)=?`).bind(now, body.data.items[0].note ?? job.note, job.id, revision),
       db.prepare(`INSERT INTO journal(id,owner_id,payload,revision,updated_at)
         SELECT 'personal',?,?,?,? WHERE changes()=1
         ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updated_at=excluded.updated_at`)
@@ -110,5 +111,55 @@ export async function PUT(request: Request) {
     const current = await findJob(job.id, owner);
     if (!claimed.meta.changes && !current.completed_at) throw new HttpError(409, "记录正在更新，请重试本组结果");
     return json(describe(current));
+  } catch (e) { return errorResponse(e); }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    sameOrigin(request);
+    const user = await getChatGPTUser();
+    if (!user) throw new HttpError(401, "请先登录再删除食品");
+    const params = new URL(request.url).searchParams;
+    const id = params.get("id"), entryId = params.get("entryId");
+    if (!z.string().uuid().safeParse(id).success)
+      throw new HttpError(400, "照片编号无效");
+    if (entryId !== null && entryId.match(/^photo-(.+)-\d+$/)?.[1] !== id)
+      throw new HttpError(400, "食品编号无效");
+
+    const db = env.DB!;
+    const job = await db.prepare("SELECT * FROM food_photos WHERE id=? AND owner_id=?")
+      .bind(id, user.userId).first<Job>();
+    if (!job) return new Response(null, { status: 204 });
+
+    if (!job.deleting) {
+      const { state, revision } = await load(user.userId);
+      const day = state.days[job.day];
+      const belongs = (e: { id: string }) => e.id.startsWith(`photo-${job.id}-`);
+      const entries = day?.entries.filter(e => entryId ? e.id !== entryId : !belongs(e));
+      const changed = day && entries && entries.length !== day.entries.length;
+      const now = new Date().toISOString();
+      if (changed) {
+        day.entries = entries;
+        day.complete = false;
+        day.updatedAt = now;
+      }
+      if (entryId && entries?.some(belongs)) {
+        if (changed) await save(user.userId, state, revision);
+        return new Response(null, { status: 204 });
+      }
+
+      // Retain the object keys until R2 confirms removal. A retry can finish cleanup.
+      const mark = db.prepare(`UPDATE food_photos SET deleting=1 WHERE id=? AND deleting=0
+        AND COALESCE((SELECT revision FROM journal WHERE id='personal'),0)=?`).bind(job.id, revision);
+      const [marked] = await db.batch(changed ? [mark,
+        db.prepare("UPDATE journal SET payload=?, revision=revision+1, updated_at=? WHERE id='personal' AND changes()=1")
+          .bind(JSON.stringify(state), now),
+      ] : [mark]);
+      if (!marked.meta.changes) throw new HttpError(409, "食品记录刚刚更新，请重试删除");
+    }
+
+    await env.BUCKET!.delete(JSON.parse(job.images));
+    await db.prepare("DELETE FROM food_photos WHERE id=? AND deleting=1").bind(job.id).run();
+    return new Response(null, { status: 204 });
   } catch (e) { return errorResponse(e); }
 }

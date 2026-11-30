@@ -141,5 +141,6 @@ export const photoResult = z.object({
     basis: z.string().trim().min(1).max(200),
     source: z.string().trim().min(1).max(200),
     method: z.enum(["label", "lookup", "estimate"]),
+    note: z.string().trim().max(1000).optional(),
   })).min(1).max(50),
 });

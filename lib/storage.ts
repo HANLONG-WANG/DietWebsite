@@ -26,7 +26,7 @@ export async function save(
   reportDay?: string,
 ) {
   const now = new Date().toISOString();
-  const ready = reportDay ? " AND NOT EXISTS(SELECT 1 FROM food_photos WHERE day=? AND completed_at IS NULL)" : "";
+  const ready = reportDay ? " AND NOT EXISTS(SELECT 1 FROM food_photos WHERE day=? AND completed_at IS NULL AND deleting=0)" : "";
   const check = reportDay ? [reportDay] : [];
   let result;
   if (revision === 0) {

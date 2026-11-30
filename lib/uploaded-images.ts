@@ -1,17 +1,36 @@
 import { env } from "cloudflare:workers";
 import { HttpError } from "./storage";
 
+// Motion JPEG photos can have a movie after the primary JPEG. Walk markers
+// rather than searching for FF D9 inside an EXIF thumbnail or another segment.
+function stillJpeg(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff)
+    throw new HttpError(400, "图片需要使用 JPEG 格式");
+  let offset = 2;
+  while (offset < bytes.length) {
+    const start = bytes.indexOf(0xff, offset);
+    if (start < 0) break;
+    offset = start + 1;
+    while (bytes[offset] === 0xff) offset++;
+    const marker = bytes[offset++];
+    if (marker === 0xd9) return offset === bytes.length ? buffer : buffer.slice(0, offset);
+    // Entropy-coded scans use FF 00 for literal FF and standalone restart markers.
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    const length = bytes[offset] * 256 + bytes[offset + 1];
+    if (length < 2) break;
+    offset += length;
+  }
+  throw new HttpError(400, "JPEG 图片不完整，请重新选择照片");
+}
+
 export async function jpegBuffers(files: FormDataEntryValue[]) {
   if (files.length > 4) throw new HttpError(400, "每项最多 4 张照片");
   const buffers: ArrayBuffer[] = [];
   for (const file of files) {
     if (typeof file === "string" || file.size > 3 * 1024 * 1024)
       throw new HttpError(400, "每张照片最多 3 MB");
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255)
-      throw new HttpError(400, "图片需要使用 JPEG 格式");
-    buffers.push(buffer);
+    buffers.push(stillJpeg(await file.arrayBuffer()));
   }
   return buffers;
 }

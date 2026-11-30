@@ -2,30 +2,10 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, Check, Clock3, ImagePlus, X } from "lucide-react";
 import { MEALS } from "../lib/data";
+import { preparePhoto, selectPhotoFiles } from "../lib/prepare-photo";
 import type { Meal } from "../lib/types";
 
-type Job = { note: string | null; grouping: "food" | "legacy"; id: string; meal: Meal; images: string[]; status: "pending" | "done" };
-async function preparePhoto(file: File) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode().catch(() => { throw Error("无法打开这张照片，请选择可预览的图片或截图。"); });
-    const scale = Math.min(1, 2400 / Math.max(img.width, img.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.width * scale));
-    canvas.height = Math.max(1, Math.round(img.height * scale));
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.9, 0.72, 0.55]) {
-      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
-      if (blob && blob.size <= 3 * 1024 * 1024) return blob;
-    }
-    throw Error("照片过大，请裁切后重试。");
-  } finally { URL.revokeObjectURL(url); }
-}
+type Job = { note: string | null; grouping: "food" | "legacy"; id: string; meal: Meal; images: string[]; status: "pending" | "done" | "deleting" };
 export function useDayPhotos(day: string | null, onRecorded: () => Promise<void>) {
   const [result, setResult] = useState<{ day: string; jobs: Job[] }>();
   const [listError, setListError] = useState(false);
@@ -54,16 +34,25 @@ export function useDayPhotos(day: string | null, onRecorded: () => Promise<void>
   return { jobs: result?.day === day ? result.jobs : [], loaded: result?.day === day, listError, reload: () => setRefresh(n => n + 1) };
 }
 
-export function MealPhotos({ jobs }: { jobs: Job[] }) {
-  return jobs.map((job, index) => <div className="meal-photos" key={job.id}>
-    <div className="photo-caption"><strong>{job.grouping === "food" ? `食品 ${index + 1}` : "整餐照片"}</strong>{job.note && <p>{job.note}</p>}</div>
-    <div className="meal-photo-links">{job.images.map((src, i) =>
-      <a key={src} href={src} target="_blank" rel="noreferrer">
-        <img src={src} loading="lazy" alt={`查看${MEALS[job.meal]}照片 ${i + 1}`} />
-      </a>)}</div>
-    <span>{job.status === "done" ? <Check size={14} /> : <Clock3 size={14} />}
-      {job.status === "done" ? "已入账" : "待识别"}</span>
-  </div>);
+export function MealPhotos({ jobs, disabled, onDelete }: {
+  jobs: Job[]; disabled: boolean; onDelete: (id: string) => void;
+}) {
+  return jobs.map((job, index) => {
+    const label = job.grouping === "food" ? `食品 ${index + 1}` : "整餐照片";
+    return <div className="meal-photos" key={job.id}>
+      <div className="photo-caption"><strong>{label}</strong>{job.status === "pending" && job.note && <p>{job.note}</p>}</div>
+      <div className="meal-photo-links">{job.images.map((src, i) =>
+        <a key={src} href={src} target="_blank" rel="noreferrer">
+          <img src={src} loading="lazy" alt={`查看${MEALS[job.meal]}照片 ${i + 1}`} />
+        </a>)}</div>
+      <span>{job.status === "done" ? <Check size={14} /> : <Clock3 size={14} />}
+        {job.status === "done" ? "已入账" : job.status === "pending" ? "待识别" : "照片待清理"}</span>
+      <button className="text-button" disabled={disabled} onClick={() => {
+        if (job.grouping === "legacy" && job.status === "done" && !confirm("删除整餐照片及其关联的全部食品？")) return;
+        onDelete(job.id);
+      }} aria-label={`删除${label}`}>{job.status === "deleting" ? "重试删除" : "删除"}</button>
+    </div>;
+  });
 }
 
 function SelectedPhoto({ file, index, busy, remove }: { file: File; index: number; busy: boolean; remove: () => void }) {
@@ -79,9 +68,10 @@ function SelectedPhoto({ file, index, busy, remove }: { file: File; index: numbe
   </div>;
 }
 
-function PhotoPicker({ files, disabled: busy, onChange }: {
-  files: File[]; disabled: boolean; onChange: (files: File[]) => void;
+function PhotoPicker({ files, disabled, preparing, onPreparing, onChange }: {
+  files: File[]; disabled: boolean; preparing: boolean; onPreparing: (value: boolean) => void; onChange: (files: File[]) => void;
 }) {
+  const busy = disabled || preparing;
   const cameraInput = useRef<HTMLInputElement>(null), libraryInput = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   function select(next: File[]) {
@@ -89,14 +79,27 @@ function PhotoPicker({ files, disabled: busy, onChange }: {
     setNotice("");
     onChange(next);
   }
-  function addPhotos(event: ChangeEvent<HTMLInputElement>) {
-    const selected = Array.from(event.target.files ?? []);
-    if (selected.length) select([...files, ...selected]);
+  async function addPhotos(event: ChangeEvent<HTMLInputElement>) {
+    const selected = selectPhotoFiles(Array.from(event.target.files ?? []));
     event.target.value = "";
+    if (!selected.length) return;
+    if (files.length + selected.length > 4) { setNotice("每项最多 4 张照片，请减少选择数量。"); return; }
+    onPreparing(true);
+    setNotice("");
+    const ready = [...files], errors: string[] = [];
+    try {
+      for (const file of selected) {
+        try { ready.push(await preparePhoto(file)); }
+        catch (error) { errors.push(`${file.name}：${error instanceof Error ? error.message : "图片解码失败"}`); }
+      }
+      onChange(ready);
+      setNotice(errors.join(" · "));
+    } finally { onPreparing(false); }
   }
   return <>
-    <input type="file" hidden accept="image/*" capture="environment" ref={cameraInput} onChange={addPhotos} />
-    <input type="file" hidden multiple accept="image/*" ref={libraryInput} onChange={addPhotos} />
+    <input type="file" hidden disabled={busy} accept="image/*" capture="environment" ref={cameraInput} onChange={addPhotos} />
+    <input type="file" hidden disabled={busy} multiple accept="image/*,.heic,.heif,.mov,.mp4" ref={libraryInput} onChange={addPhotos} />
+    {preparing && <p className="quiet" role="status">正在处理照片…</p>}
     {files.length > 0 && <>
       <div className="photo-selection-head"><strong>已选照片</strong><span>{files.length} / 4</span></div>
       <div className="photo-selection">{files.map((file, i) =>
@@ -118,14 +121,14 @@ function PhotoPicker({ files, disabled: busy, onChange }: {
 async function uploadFiles(path: string, fields: Record<string, string>, files: File[]) {
   const form = new FormData();
   for (const [name, value] of Object.entries(fields)) form.set(name, value);
-  for (const file of files) form.append("photos", await preparePhoto(file), "photo.jpg");
+  for (const file of files) form.append("photos", file, "photo.jpg");
   const res = await fetch(path, { method: "POST", body: form });
   if (!res.ok) {
     const result = await res.json() as { error?: string };
     throw Error(result.error || "上传失败，请重试");
   }
 }
-const newFood = () => ({ id: crypto.randomUUID(), files: [] as File[], note: "", saved: false });
+const newFood = () => ({ id: crypto.randomUUID(), files: [] as File[], note: "", saved: false, preparing: false });
 export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; onSaved: () => void }) {
   const [foods, setFoods] = useState(() => [newFood()]);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
@@ -149,7 +152,7 @@ export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; o
     <p className="quiet">同一食品的包装、营养表和实物放在一起，食品名称由 AI 识别填写。</p>
     {foods.map((item, i) => <fieldset key={item.id} className="food-group" disabled={busy || item.saved}>
       <legend>食品 {i + 1}{item.saved && " · 已上传"}</legend>
-      <PhotoPicker files={item.files} disabled={busy || item.saved} onChange={files => edit(item.id, { files })} />
+      <PhotoPicker files={item.files} disabled={busy || item.saved} preparing={item.preparing} onPreparing={preparing => edit(item.id, { preparing })} onChange={files => edit(item.id, { files })} />
       <label className="field"><span>备注（选填）</span>
         <textarea rows={2} maxLength={1000} placeholder="例如：只吃了半包" value={item.note} onChange={e => edit(item.id, { note: e.target.value })} />
       </label>
@@ -157,7 +160,7 @@ export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; o
     </fieldset>)}
     <button className="button" disabled={busy} onClick={() => setFoods(items => [...items, newFood()])}>＋ 添加食品</button>
     {notice && <p className="notice" role="alert">{notice}</p>}
-    <button className="primary" disabled={busy || foods.some(f => !f.files.length)} onClick={upload}>
+    <button className="primary" disabled={busy || foods.some(f => f.preparing || !f.files.length)} onClick={upload}>
       {busy ? "正在上传…" : `提交到${MEALS[meal]} · ${foods.length} 项食品`}
     </button>
   </div>;
@@ -165,6 +168,7 @@ export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; o
 
 export function RideEditor({ day, onSaved }: { day: string; onSaved: () => void }) {
   const [id] = useState(() => crypto.randomUUID());
+  const [preparing, setPreparing] = useState(false);
   const [files, setFiles] = useState<File[]>([]), [text, setText] = useState("");
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
   async function upload() {
@@ -179,10 +183,10 @@ export function RideEditor({ day, onSaved }: { day: string; onSaved: () => void 
   return <div className="modal-body photo-editor">
     <p className="eyebrow">{day}</p><h2>记录一次骑行</h2>
     <p className="quiet">上传这趟骑行的截图，或用文字记下距离、时长和感受。</p>
-    <PhotoPicker files={files} disabled={busy} onChange={setFiles} />
+    <PhotoPicker files={files} disabled={busy} preparing={preparing} onPreparing={setPreparing} onChange={setFiles} />
     <label className="field"><span>骑行记录</span><textarea rows={3} maxLength={3000}
       disabled={busy} value={text} onChange={e => setText(e.target.value)} placeholder="例如：下班骑了 18 公里，用时 55 分钟" /></label>
     {notice && <p className="notice" role="alert">{notice}</p>}
-    <button className="primary" disabled={busy || (!text.trim() && !files.length)} onClick={upload}>{busy ? "正在上传…" : "保存骑行记录"}</button>
+    <button className="primary" disabled={busy || preparing || (!text.trim() && !files.length)} onClick={upload}>{busy ? "正在上传…" : "保存骑行记录"}</button>
   </div>;
 }

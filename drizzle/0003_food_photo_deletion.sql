@@ -1,0 +1,1 @@
+ALTER TABLE `food_photos` ADD `deleting` integer DEFAULT 0 NOT NULL;

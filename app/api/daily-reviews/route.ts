@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 const json = (value: unknown) => Response.json(value, { headers: { "Cache-Control": "private, no-store" } });
 async function pendingFood(owner: string | null) {
   const rows = await env.DB!.prepare(`SELECT day, COUNT(*) AS count FROM food_photos
-    WHERE completed_at IS NULL AND (? IS NULL OR owner_id=?) GROUP BY day`).bind(owner, owner).all<{day: string; count: number}>();
+    WHERE completed_at IS NULL AND deleting=0 AND (? IS NULL OR owner_id=?) GROUP BY day`).bind(owner, owner).all<{day: string; count: number}>();
   return new Map(rows.results.map(r => [r.day, r.count]));
 }
 export async function GET(request: Request) {

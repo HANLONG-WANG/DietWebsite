@@ -16,5 +16,6 @@ export const foodPhotos = sqliteTable("food_photos", {
   note: text("note"), // NULL identifies legacy, ungrouped meal photos.
   images: text("images").notNull(),
   createdAt: text("created_at").notNull(),
+  deleting: integer("deleting").notNull().default(0),
   completedAt: text("completed_at"),
 });
