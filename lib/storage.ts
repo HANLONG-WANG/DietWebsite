@@ -23,36 +23,29 @@ export async function save(
   ownerId: string | null,
   state: State,
   revision: number,
+  reportDay?: string,
 ) {
   const now = new Date().toISOString();
+  const ready = reportDay ? " AND NOT EXISTS(SELECT 1 FROM food_photos WHERE day=? AND completed_at IS NULL)" : "";
+  const check = reportDay ? [reportDay] : [];
   let result;
   if (revision === 0) {
     if (!ownerId) throw new HttpError(409, "请先在网站保存个人设置");
     result = await env
       .DB!.prepare(
-        "INSERT OR IGNORE INTO journal (id,owner_id,payload,revision,updated_at) VALUES (?,?,?,?,?)",
+        "INSERT OR IGNORE INTO journal (id,owner_id,payload,revision,updated_at) SELECT ?,?,?,?,? WHERE 1" + ready,
       )
-      .bind("personal", ownerId, JSON.stringify(state), 1, now)
+      .bind("personal", ownerId, JSON.stringify(state), 1, now, ...check)
       .run();
   } else {
-    result = ownerId
-      ? await env
-          .DB!.prepare(
-            "UPDATE journal SET payload=?, revision=revision+1, updated_at=? WHERE id=? AND revision=? AND owner_id=?",
-          )
-          .bind(JSON.stringify(state), now, "personal", revision, ownerId)
-          .run()
-      : await env
-          .DB!.prepare(
-            "UPDATE journal SET payload=?, revision=revision+1, updated_at=? WHERE id=? AND revision=?",
-          )
-          .bind(JSON.stringify(state), now, "personal", revision)
-          .run();
+    result = await env.DB!.prepare(
+      "UPDATE journal SET payload=?, revision=revision+1, updated_at=? WHERE id=? AND revision=? AND (? IS NULL OR owner_id=?)" + ready,
+    ).bind(JSON.stringify(state), now, "personal", revision, ownerId, ownerId, ...check).run();
   }
   if (result.meta.changes !== 1)
     throw new HttpError(
       409,
-      "另一设备已更新记录。请导出本地草稿，再载入最新记录后重试。",
+      reportDay ? "当天资料已更新或有食品待识别，请重新读取" : "另一设备已更新记录。请导出本地草稿，再载入最新记录后重试。",
     );
   return { state, revision: revision + 1 };
 }

@@ -43,7 +43,7 @@ import {
   BookOpen,
   SlidersHorizontal,
 } from "lucide-react";
-import { MealPhotos, PhotoEditor, useDayPhotos } from "./photo-journal";
+import { MealPhotos, PhotoEditor, RideEditor, useDayPhotos } from "./photo-journal";
 import { Dialog } from "radix-ui";
 import {
   ResponsiveContainer,
@@ -66,6 +66,7 @@ import type {
   Meal,
   Mode,
   Review,
+  DailyReview,
 } from "../lib/types";
 import {
   FOODS,
@@ -83,12 +84,14 @@ import {
   expenditure,
   round,
   makeDay,
+  cyclingEnergy,
   currentWeight,
   trend,
   forecast,
   weekStats,
   sourceHash,
 } from "../lib/model";
+import { dailyHash } from "../lib/daily-report";
 import { envelopeSchema } from "../lib/validation";
 const icons = {
   cycle: Bike,
@@ -112,6 +115,7 @@ const nav = [
     en: "A little closer",
     icon: ChartNoAxesCombined,
   },
+  { id: "daily", label: "日报", en: "Daily reflection", icon: BookOpen },
   { id: "reviews", label: "周报", en: "Weekly reflection", icon: NotebookPen },
 ];
 const fmt = (d: string) =>
@@ -319,7 +323,8 @@ export default function Dashboard({ userId }: { userId: string }) {
     window.addEventListener("beforeunload", listener);
     return () => window.removeEventListener("beforeunload", listener);
   }, []);
-  const photos = useDayPhotos(data && page === "today" ? date : null, async () => {
+  const journalDate = data && ["today", "history", "daily", "reviews"].includes(page) ? date : null;
+  const photos = useDayPhotos(journalDate, async () => {
     if (dirty.current || saving.current) return;
     const before = latest.current;
     const response = await fetch("/api/state", { cache: "no-store" });
@@ -374,6 +379,7 @@ export default function Dashboard({ userId }: { userId: string }) {
               ...food,
               meal,
               id: entry?.id ?? crypto.randomUUID(),
+              ...(entry?.note ? { note: entry.note } : {}),
               ...(entry?.templateKey ? { templateKey: entry.templateKey } : {}),
             };
             day.entries = entry
@@ -644,6 +650,23 @@ export default function Dashboard({ userId }: { userId: string }) {
                     <SlidersHorizontal size={14} />
                     调整实际活动
                   </button>
+                </div>
+                <div className="ride-block">
+                  <div className="ride-heading"><h3><Bike size={18} /> 骑行记录</h3>
+                    <button className="text-button" disabled={status !== "saved"} onClick={() => setModal(
+                      <RideEditor day={date} onSaved={() => { photos.reload(); close(); }} />
+                    )}><Plus size={15} /> 记录骑行</button></div>
+                  {(d.rides ?? []).map((ride, i) => <div className="ride-row" key={ride.id}>
+                    <div className="ride-heading"><strong>第 {i + 1} 次骑行</strong><span className="tag">{ride.result ? "已识别" : "待识别"}</span></div>
+                    {ride.text && <p>{ride.text}</p>}
+                    {ride.imageCount > 0 && <div className="meal-photo-links">{Array.from({ length: ride.imageCount }, (_, j) => {
+                      const src = `/api/rides?day=${date}&id=${ride.id}&image=${j}`;
+                      return <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`第 ${i + 1} 次骑行截图 ${j + 1}`} /></a>;
+                    })}</div>}
+                    {ride.result && <><p>{ride.result.description}</p><p className="quiet">{[
+                      [ride.result.distanceKm, "km"], [ride.result.minutes, "分钟"], [ride.result.ascentM, "m 爬升"], [ride.result.activeKcal, "kcal 活动消耗"],
+                    ].filter(([value]) => value != null).map(pair => pair.join(" ")).join(" · ")}</p></>}
+                  </div>)}
                 </div>
               </section>
               <div className="daily-grid">
@@ -1177,6 +1200,9 @@ export default function Dashboard({ userId }: { userId: string }) {
               }
             />
           )}
+          {page === "daily" && <DailyReports state={s} date={date} dateNav={dateNav} onSelect={setDate}
+            loading={!photos.loaded} error={photos.listError} retry={photos.reload}
+            pending={photos.jobs.filter(j => j.status === "pending").length + (d.rides ?? []).filter(r => !r.result).length} />}
           {page === "reviews" && (
             <Reviews
               state={s}
@@ -1654,7 +1680,7 @@ function ActivityEditor({
           });
         }}
       >
-        <Field label="骑行额外消耗（kcal，留空用默认）">
+        <Field label="手动骑行消耗（kcal，105 kg 基准）">
           <input
             name="cycling"
             type="number"
@@ -1666,7 +1692,7 @@ function ActivityEditor({
                 ? (Number(minutes) / 240) * 1450
                 : (day.activity.cycling ?? "")
             }
-            placeholder={String(MODES[day.mode].cycling)}
+            placeholder="自动取骑行记录或日程默认值"
             key={minutes}
           />
         </Field>
@@ -1706,10 +1732,8 @@ function ActivityEditor({
           />
         </Field>
         <p className="quiet">
-          骑行输入替换默认骑行，不重复叠加。所有活动分项按{" "}
-          {day.snapshot.weight.toFixed(1)} / 105
-          的体重比例换算；额外运动应扣除休息时原本的消耗。休息日基础活动假设为
-          250 kcal。
+          当天计入骑行 {round(cyclingEnergy(day).kcal)} kcal（{({ device: "设备活动热量", manual: "手动调整", model: "日程默认" })[cyclingEnergy(day).source]}）。
+          留空时优先采用当天各趟骑行的活动热量。手动值和日程默认值按当天体重折算。
         </p>
         <Button primary>保存活动</Button>
       </form>
@@ -2076,6 +2100,87 @@ function Progress({
     </>
   );
 }
+function ReportPaper({ selected, reviews, hash, period, setVersion, daily = false }: {
+  selected: DailyReview | Review; reviews: (DailyReview | Review)[]; hash: string; period: string;
+  setVersion: (id: string) => void; daily?: boolean;
+}) {
+  return (        <article className="review-paper">
+          <div className="review-meta">
+            <span className="eyebrow">{daily ? "DAILY REFLECTION" : "WEEKLY REFLECTION"}</span>
+            <span className="tag">
+              {daily ? "AI 日报" : "kind" in selected && selected.kind === "summary" ? "统计小结 · 非 AI 评价" : "AI 周报"}
+            </span>
+          </div>
+          <h2>{selected.title}</h2>
+          <p className="quiet">
+            {period} · 日本时间
+            <br />
+            生成于{" "}
+            {new Date(selected.generatedAt).toLocaleString("zh-CN", {
+              timeZone: "Asia/Tokyo",
+            })}
+          </p>
+          {selected.sourceHash !== hash && hash && (
+            <p className="notice">
+              记录已更新，这份报告对应较早的版本。
+            </p>
+          )}
+          {selected.sections.map((sec, i) => (
+            <section key={i}>
+              <span className="review-index">0{i + 1}</span>
+              <div>
+                <h3>{sec.title}</h3>
+                <p>{sec.text}</p>
+              </div>
+            </section>
+          ))}
+          <div className="version">
+            <label>
+              历史版本{" "}
+              <select
+                aria-label={daily ? "日报版本" : "周报版本"}
+                value={selected.id}
+                onChange={(e) => setVersion(e.target.value)}
+              >
+                {reviews.map((r, i) => (
+                  <option value={r.id} key={r.id}>
+                    第 {reviews.length - i} 版 ·{" "}
+                    {new Date(r.generatedAt).toLocaleString("zh-CN", {
+                      timeZone: "Asia/Tokyo",
+                    })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </article>);
+}
+function DailyReports({ state, date, dateNav, onSelect, pending, loading, error, retry }: {
+  state: State; date: string; dateNav: ReactNode; onSelect: (day: string) => void;
+  pending: number; loading: boolean; error: boolean; retry: () => void;
+}) {
+  const [version, setVersion] = useState(""), [hash, setHash] = useState("");
+  const all = state.dailyReviews ?? [];
+  const reviews = all.filter(r => r.day === date).reverse();
+  const selected = reviews.find(r => r.id === version) ?? reviews[0];
+  useEffect(() => {
+    let active = true;
+    dailyHash(state, date).then(h => { if (active) setHash(h); });
+    return () => { active = false; };
+  }, [state, date]);
+  return <>
+    <div className="page-heading"><div><p className="eyebrow">DAILY REFLECTION</p><h1>每日饮食与骑行</h1></div>{dateNav}</div>
+    <div className="weekly-status"><BookOpen size={22} /><div>
+      <strong>{error ? "读取识别状态失败" : loading ? "正在读取记录…" : pending ? `${pending} 项资料待识别`
+        : reviews.some(r => r.sourceHash === hash) ? "当天日报已生成" : selected ? "记录已更新，等待新日报" : "等待当天日报"}</strong>
+      {!selected && <p>每日任务完成识别后，报告会出现在这里。</p>}
+    </div>{error && <Button onClick={retry}>重试</Button>}</div>
+    {selected && <ReportPaper daily selected={selected} reviews={reviews} hash={hash} period={date} setVersion={setVersion} />}
+    {all.length > 0 && <section className="card"><h3>往期日报</h3><div className="chips">
+      {[...new Set(all.map(r => r.day))].sort().reverse().map(day => <Button key={day} onClick={() => onSelect(day)}>{day}</Button>)}
+    </div></section>}
+  </>;
+}
 function Reviews({
   state: s,
   ready,
@@ -2185,56 +2290,7 @@ function Reviews({
         </p>
       )}
       {selected ? (
-        <article className="review-paper">
-          <div className="review-meta">
-            <span className="eyebrow">WEEKLY REFLECTION</span>
-            <span className="tag">
-              {selected.kind === "ai" ? "AI 周报" : "统计小结 · 非 AI 评价"}
-            </span>
-          </div>
-          <h2>{selected.title}</h2>
-          <p className="quiet">
-            统计范围 {week} — {w.end} · 日本时间
-            <br />
-            生成于{" "}
-            {new Date(selected.generatedAt).toLocaleString("zh-CN", {
-              timeZone: "Asia/Tokyo",
-            })}
-          </p>
-          {selected.sourceHash !== hash && hash && (
-            <p className="notice">
-              这周的记录已更新，这份报告基于旧数据，可重新生成。
-            </p>
-          )}
-          {selected.sections.map((sec, i) => (
-            <section key={i}>
-              <span className="review-index">0{i + 1}</span>
-              <div>
-                <h3>{sec.title}</h3>
-                <p>{sec.text}</p>
-              </div>
-            </section>
-          ))}
-          <div className="version">
-            <label>
-              历史版本{" "}
-              <select
-                aria-label="周报版本"
-                value={selected.id}
-                onChange={(e) => setVersion(e.target.value)}
-              >
-                {reviews.map((r, i) => (
-                  <option value={r.id} key={r.id}>
-                    第 {reviews.length - i} 版 ·{" "}
-                    {new Date(r.generatedAt).toLocaleString("zh-CN", {
-                      timeZone: "Asia/Tokyo",
-                    })}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </article>
+        <ReportPaper selected={selected} reviews={reviews} hash={hash} period={`统计范围 ${week} — ${w.end}`} setVersion={setVersion} />
       ) : (
         <section className="card empty large">
           <NotebookPen size={40} />
@@ -2242,7 +2298,7 @@ function Reviews({
           <p>
             先记录生活，再看饮食、活动和体重之间的联系。
             <br />
-            记录不足也可以回顾，不会把漏记当成零摄入。
+            每周一汇总上周的饮食、骑行和体重。
           </p>
         </section>
       )}
@@ -2493,7 +2549,7 @@ function SettingsPanel({
       <div className="two-columns">
         <section className="card">
           <h2>带走你的记录</h2>
-          <p>备份包含已入账的饮食、体重、个人设置和周报。已上传的照片与待识别任务保存在站点中，单独管理。</p>
+          <p>备份包含已入账的饮食、体重、骑行文字与识别结果、个人设置和日／周报。照片原件与食品识别队列保存在本站。</p>
           <div className="chips">
             <Button
               onClick={() =>
@@ -2526,7 +2582,7 @@ function SettingsPanel({
           </div>
           <p>
             由 ChatGPT
-            登录和仅所有者访问策略保护。饮食、体重与周报保存在服务端，使用同一账号可跨设备查看。
+            登录和仅所有者访问策略保护。饮食、骑行、体重与报告保存在服务端，使用同一账号可跨设备查看。
           </p>
           <p className="quiet">
             日期、记录和周报均按日本时间。AI

@@ -8,11 +8,13 @@
 
 ```sh
 npm run build
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_sloppy_lady_vermin.sql
+for file in drizzle/*.sql; do
+  node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file "$file" || break
+done
 npm run dev
 ```
 
-迁移只在新数据库执行一次。预览地址以启动输出为准，默认 http://127.0.0.1:5173 。点击登录使用 starter 内置的本地测试身份；这不是正式 ChatGPT 登录，模拟身份不会进入生产构建。
+上述循环用于新数据库。已有本地数据库只执行尚未应用的 SQL，按文件编号顺序。预览地址以启动输出为准，默认 http://127.0.0.1:5173 。点击登录使用 starter 内置的本地测试身份；这不是正式 ChatGPT 登录，模拟身份不会进入生产构建。
 
 ```sh
 npm run test
@@ -55,4 +57,10 @@ npm run build
 
 ## 拍照记饮食
 
-在指定日期的餐次卡片中点击「拍照记录」，可用手机后置相机拍摄，也可从相册选择，预览后一起上传。一组可选择 1–4 张食物或包装照片。原图经浏览器转成 JPEG 存入私有 R2；D1 保存任务，识别完成后按原日期和餐次写入可编辑的饮食记录。待识别照片不会计入摄入。关联站点的定时任务可读取 [照片入账协议](public/photo-agent.md)，正式站点路径为 `/photo-agent.md`。使用与每周复盘相同的所有者私有服务访问。
+在指定日期的餐次卡片中点击「拍照记录」，可用手机后置相机拍摄，也可从相册选择，预览后一起上传。每餐逐项添加食品，每项可选 1–4 张照片和备注，食品名称由 agent 识别。原图经浏览器转成 JPEG 存入私有 R2；D1 保存任务，识别完成后按原日期和餐次写入可编辑的饮食记录。待识别照片不会计入摄入。关联站点的定时任务可读取 [照片入账协议](public/photo-agent.md)，正式站点路径为 `/photo-agent.md`。使用与每周复盘相同的所有者私有服务访问。
+
+## 骑行、日报和周报
+
+在日程面板按日期记录每趟骑行，可提交文字、截图或两者。识别结果保留距离、分钟、爬升与设备活动热量。当天消耗优先采用手动调整，其次采用所有骑行都有活动热量时的设备合计，否则使用日程默认值。设备活动热量按实值计入当天。备份包含骑行文字、识别指标及截图引用，图像文件保存在本站私有 R2。
+
+日报入口按日期查看 AI 报告；周报按天读取骑行，展示每项指标的合计与覆盖趟数。两个报告都保留历史版本。[两份可复制的定时任务指示](docs/automation-prompts.md)分别引用[每日协议](public/photo-agent.md)和[每周协议](public/weekly-agent.md)。

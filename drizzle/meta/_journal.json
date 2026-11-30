@@ -15,6 +15,13 @@
       "when": 1795917325027,
       "tag": "0001_lean_tana_nile",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795998697762,
+      "tag": "0002_chief_giant_girl",
+      "breakpoints": true
     }
   ]
 }

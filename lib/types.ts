@@ -14,7 +14,7 @@ export type Food = Nutrients & {
   basis: string;
   source: string;
 };
-export type Entry = Food & { meal: Meal; templateKey?: string };
+export type Entry = Food & { meal: Meal; templateKey?: string; note?: string };
 export type Profile = {
   height: number;
   age: number;
@@ -33,7 +33,22 @@ export type Snapshot = {
   correction: number;
   model: string;
 };
+export type RideResult = {
+  distanceKm: number | null;
+  minutes: number | null;
+  ascentM: number | null;
+  activeKcal: number | null;
+  description: string;
+};
+export type Ride = {
+  id: string;
+  text: string;
+  imageSet: string;
+  imageCount: number;
+  result: RideResult | null;
+};
 export type Day = {
+  rides?: Ride[];
   date: string;
   mode: Mode;
   branch: "fish" | "pork";
@@ -63,5 +78,8 @@ export type State = {
   foods: Food[];
   meals: { id: string; name: string; entries: Entry[] }[];
   reviews: Review[];
+  dailyReviews?: DailyReview[];
 };
 export type Envelope = { state: State; revision: number };
+
+export type DailyReview = Omit<Review, "week" | "kind"> & { day: string };

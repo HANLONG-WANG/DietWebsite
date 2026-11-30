@@ -13,6 +13,7 @@ export const foodPhotos = sqliteTable("food_photos", {
   ownerId: text("owner_id").notNull(),
   day: text("day").notNull(),
   meal: text("meal").notNull(),
+  note: text("note"), // NULL identifies legacy, ungrouped meal photos.
   images: text("images").notNull(),
   createdAt: text("created_at").notNull(),
   completedAt: text("completed_at"),

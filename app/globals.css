@@ -2294,3 +2294,20 @@ details a {
 @media (max-width: 700px) {
   .meal-photos { padding-inline: 16px; }
 }
+
+.food-group { min-width: 0; margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.food-group legend { padding: 0 6px; font-weight: 650; }
+.food-group .field, .photo-editor > .field { margin-top: 12px; }
+.photo-editor > .primary { margin-top: 16px; }
+.photo-caption { overflow-wrap: anywhere; font-size: 13px; }
+.photo-caption p { margin: 2px 0 0; color: var(--muted); }
+.meal-photos { flex-wrap: wrap; justify-content: flex-start; }
+.meal-photos > span { margin-left: auto; }
+.ride-block { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.ride-heading, .ride-heading h3 { display: flex; align-items: center; gap: 8px; }
+.ride-heading { justify-content: space-between; }
+.ride-heading h3 { margin: 0; font-size: 15px; }
+.ride-row { padding: 12px 0 0; font-size: 14px; }
+.ride-row p, .review-paper section p { white-space: pre-line; overflow-wrap: anywhere; }
+.ride-row p { margin: 4px 0; }
+.ride-row .meal-photo-links { display: flex; gap: 5px; }

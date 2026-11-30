@@ -5,6 +5,7 @@ import {
   totals,
   makeDay,
   expenditure,
+  cyclingEnergy,
   trend,
   currentWeight,
   forecast,
@@ -13,6 +14,7 @@ import {
   addDays,
   weekStats,
 } from "../lib/model";
+import { dailyHash } from "../lib/daily-report";
 import { envelopeSchema } from "../lib/validation";
 test("all PDF templates match published energy totals including both lunches", () => {
   for (const [mode, branch, kcal] of [
@@ -52,10 +54,8 @@ test("activity replacement does not double count and historical snapshot stays f
   s.days[d.date] = d;
   s.weights.push({ id: "w", date: "2026-10-21", kg: 100, note: "" });
   assert.equal(expenditure(s.days[d.date]), before + 200);
-  assert.equal(
-    expenditure(makeDay(s, "2026-10-22")),
-    before - 50 - (750 * 5) / 105,
-  );
+  const expected = before - 50 - (750 * 5) / 105;
+  assert(Math.abs(expenditure(makeDay(s, "2026-10-22")) - expected) < 1e-9);
 });
 test("partial days are excluded from weekly deficit and forecast", () => {
   const s = defaultState(),
@@ -98,4 +98,33 @@ test("weekly summary is explicitly statistical and contains source fingerprint",
   const b = await summary(s, "2026-11-02");
   assert.notEqual(a.sourceHash, b.sourceHash);
   assert(a.sections[0].text.includes("未记录 7 天"));
+});
+
+test("ride energy uses one source and weekly metrics distinguish unknown from zero", () => {
+  const s = defaultState(), d = makeDay(s, "2026-11-02");
+  d.mode = "cycle";
+  d.snapshot.weight = 84;
+  const ride = { id: crypto.randomUUID(), text: "", imageSet: crypto.randomUUID(), imageCount: 1,
+    result: { distanceKm: 15, minutes: 40, activeKcal: 370, ascentM: 0, description: "通勤" } };
+  d.rides = [ride];
+  s.days[d.date] = d;
+  assert.deepEqual(cyclingEnergy(d), { source: "device", kcal: 370 });
+  d.rides.push({ ...ride, id: crypto.randomUUID(), result: null });
+  assert.equal(cyclingEnergy(d).source, "model");
+  d.activity.cycling = 600;
+  assert.deepEqual(cyclingEnergy(d), { source: "manual", kcal: 480 });
+  const w = weekStats(s, d.date).cycling.totals;
+  assert.equal(w.count, 2);
+  assert.equal(w.pending, 1);
+  assert.deepEqual(w.ascentM, { total: 0, count: 1 });
+});
+test("daily reports depend on that day's sources and exclude saved reports", async () => {
+  const s = defaultState(), day = "2026-11-02";
+  s.days[day] = makeDay(s, day);
+  const hash = await dailyHash(s, day);
+  s.dailyReviews = [{ day, id: "rev", generatedAt: "", title: "日报", sections: [], sourceHash: hash }];
+  s.days["2026-11-03"] = makeDay(s, "2026-11-03");
+  assert.equal(await dailyHash(s, day), hash);
+  s.days[day].note = "傍晚骑车";
+  assert.notEqual(await dailyHash(s, day), hash);
 });

@@ -25,6 +25,7 @@ const food = z.object({
 export const mealSchema = z.enum(["breakfast", "lunch", "dinner", "snack"]);
 const entry = food.extend({
   meal: mealSchema,
+  note: z.string().max(1000).optional(),
   templateKey: z.string().optional(),
 });
 const snapshot = z.object({
@@ -52,6 +53,16 @@ export const reviewSchema = z.object({
     .min(1)
     .max(10),
 });
+export const rideResult = z.object({
+  distanceKm: opt, minutes: opt, ascentM: opt, activeKcal: opt,
+  description: z.string().trim().min(1).max(1000),
+});
+const ride = z.object({
+  id: z.string().uuid(), text: z.string().max(3000), imageSet: z.string().uuid(),
+  imageCount: z.number().int().min(0).max(4), result: rideResult.nullable(),
+});
+const dailyReview = reviewSchema.omit({ week: true, kind: true }).extend({ day: date });
+export const dailyReviewRequest = dailyReview.omit({ generatedAt: true });
 export const stateSchema = z.object({
   profile: z.object({
     height: z.number().min(100).max(250),
@@ -68,6 +79,7 @@ export const stateSchema = z.object({
       z.object({
         date,
         mode,
+        rides: z.array(ride).optional(),
         branch: z.enum(["fish", "pork"]),
         entries: z.array(entry).max(200),
         complete: z.boolean(),
@@ -109,6 +121,7 @@ export const stateSchema = z.object({
     }),
   ),
   reviews: z.array(reviewSchema),
+  dailyReviews: z.array(dailyReview).optional(),
 });
 export const envelopeSchema = z.object({
   revision: z.number().int().min(0),

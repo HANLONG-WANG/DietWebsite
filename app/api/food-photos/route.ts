@@ -4,6 +4,7 @@ import { getChatGPTUser } from "../../chatgpt-auth";
 import { serviceIdentity } from "../../../lib/service-identity";
 import { errorResponse, HttpError, load, sameOrigin } from "../../../lib/storage";
 import { date, mealSchema, photoResult } from "../../../lib/validation";
+import { jpegBuffers, readImage, storeImages } from "../../../lib/uploaded-images";
 import { makeDay } from "../../../lib/model";
 import type { Meal } from "../../../lib/types";
 
@@ -12,12 +13,13 @@ const headers = { "Cache-Control": "private, no-store" };
 const json = (value: unknown) => Response.json(value, { headers });
 type Job = {
   id: string; owner_id: string; day: string; meal: Meal;
-  images: string; created_at: string; completed_at: string | null;
+  note: string | null; images: string; created_at: string; completed_at: string | null;
 };
 function describe(job: Job) {
   const keys: string[] = JSON.parse(job.images);
   return {
     id: job.id, day: job.day, meal: job.meal, status: job.completed_at ? "done" : "pending",
+    grouping: job.note === null ? "legacy" : "food", note: job.note,
     images: keys.map((_, i) => `/api/food-photos?id=${job.id}&image=${i}`),
   };
 }
@@ -37,17 +39,15 @@ export async function GET(request: Request) {
       const index = params.get("image");
       if (index === null) return json(describe(job));
       const key = /^\d+$/.test(index) && JSON.parse(job.images)[Number(index)];
-      const object = key && await env.BUCKET!.get(key);
-      if (!object) throw new HttpError(404, "图片不存在");
-      return new Response(object.body, { headers: { ...headers, "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff" } });
+      return await readImage(key || undefined);
     }
     const day = params.get("day");
     if (day !== null && !date.safeParse(day).success) throw new HttpError(400, "日期无效");
     const query = day
       ? env.DB!.prepare("SELECT * FROM food_photos WHERE day=? AND (? IS NULL OR owner_id=?) ORDER BY created_at").bind(day, owner, owner)
-      : env.DB!.prepare("SELECT * FROM food_photos WHERE completed_at IS NULL AND (? IS NULL OR owner_id=?) ORDER BY created_at LIMIT 20").bind(owner, owner);
+      : env.DB!.prepare("SELECT * FROM food_photos WHERE completed_at IS NULL AND (? IS NULL OR owner_id=?) AND id>? ORDER BY id LIMIT 20").bind(owner, owner, params.get("after") ?? "");
     const { results } = await query.all<Job>();
-    return json({ instructions: "/photo-agent.md", jobs: results.map(describe) });
+    return json({ instructions: "/photo-agent.md", jobs: results.map(describe), next: !day && results.length === 20 ? results.at(-1)!.id : null });
   } catch (e) { return errorResponse(e); }
 }
 
@@ -57,35 +57,18 @@ export async function POST(request: Request) {
     const user = await getChatGPTUser();
     if (!user) throw new HttpError(401, "请先登录再上传照片");
     const form = await request.formData();
-    const parsed = z.object({ id: z.string().uuid(), day: date, meal: mealSchema }).safeParse(Object.fromEntries(form));
+    const parsed = z.object({ id: z.string().uuid(), day: date, meal: mealSchema, note: z.string().trim().max(1000).optional() }).safeParse(Object.fromEntries(form));
     const files = form.getAll("photos");
     if (!parsed.success || files.length < 1 || files.length > 4)
       throw new HttpError(400, "请选择日期、餐次和 1 至 4 张照片");
     const { id, day, meal } = parsed.data;
-    const buffers: ArrayBuffer[] = [];
-    for (const file of files) {
-      if (typeof file === "string" || file.size > 3 * 1024 * 1024)
-        throw new HttpError(400, "每张照片最多 3 MB");
-      const buffer = await file.arrayBuffer();
-      const bytes = new Uint8Array(buffer);
-      if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255)
-        throw new HttpError(400, "图片需要使用 JPEG 格式");
-      buffers.push(buffer);
-    }
+    const buffers = await jpegBuffers(files);
     await load(user.userId);
     const existing = await env.DB!.prepare("SELECT * FROM food_photos WHERE id=?").bind(id).first<Job>();
     if (existing) return json(describe(await findJob(id, user.userId)));
-    const prefix = crypto.randomUUID();
-    const keys = buffers.map((_, i) => `food-photos/${prefix}/${i}.jpg`);
-    try {
-      for (const [i, buffer] of buffers.entries())
-        await env.BUCKET!.put(keys[i], buffer, { httpMetadata: { contentType: "image/jpeg" } });
-    } catch (error) {
-      await env.BUCKET!.delete(keys);
-      throw error;
-    }
-    const inserted = await env.DB!.prepare("INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at) VALUES(?,?,?,?,?,?)")
-      .bind(id, user.userId, day, meal, JSON.stringify(keys), new Date().toISOString()).run();
+    const keys = await storeImages(`food-photos/${crypto.randomUUID()}`, buffers);
+    const inserted = await env.DB!.prepare("INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note) VALUES(?,?,?,?,?,?,?)")
+      .bind(id, user.userId, day, meal, JSON.stringify(keys), new Date().toISOString(), parsed.data.note ?? null).run();
     if (!inserted.meta.changes) await env.BUCKET!.delete(keys);
     return json(describe(await findJob(id, user.userId)));
   } catch (e) { return errorResponse(e); }
@@ -99,12 +82,13 @@ export async function PUT(request: Request) {
     if (!body.success) throw new HttpError(400, "请提供有效的照片编号、食物、热量和估算依据");
     const job = await findJob(body.data.id, owner);
     if (job.completed_at) return json(describe(job));
+    if (job.note !== null && body.data.items.length !== 1) throw new HttpError(400, "每个食品项应提交一个识别结果");
     const { state, revision } = await load(job.owner_id);
     const day = state.days[job.day] ?? makeDay(state, job.day);
     const labels = { label: "标签识别", lookup: "资料查算", estimate: "照片估算" };
     for (const [i, { method, ...food }] of body.data.items.entries()) {
       day.entries.push({
-        ...food, basis: `${labels[method]} · ${food.basis}`.slice(0, 200),
+        ...food, ...(job.note ? { note: job.note } : {}), basis: `${labels[method]} · ${food.basis}`.slice(0, 200),
         meal: job.meal, id: `photo-${job.id}-${i}`,
       });
     }

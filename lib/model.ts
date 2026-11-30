@@ -1,4 +1,4 @@
-import type { State, Day, Snapshot, Mode, Entry, Review } from "./types";
+import type { State, Day, Snapshot, Mode, Entry, Review, Ride, RideResult } from "./types";
 import { MODES, MODEL, template } from "./data";
 export const today = () =>
   new Intl.DateTimeFormat("en-CA", {
@@ -29,20 +29,38 @@ export function totals(entries: Entry[]) {
 }
 export const resting = (s: Snapshot) =>
   10 * s.weight + 6.25 * s.height - 5 * s.age + (s.sex === "male" ? 5 : -161);
+export function rideTotals(rides: Ride[]) {
+  function metric(key: Exclude<keyof RideResult, "description">) {
+    const values = rides.flatMap(r => r.result?.[key] == null ? [] : [r.result[key]]);
+    return { total: values.length ? values.reduce((a, b) => a + b, 0) : null, count: values.length };
+  }
+  return { count: rides.length, pending: rides.filter(r => !r.result).length,
+    distanceKm: metric("distanceKm"), minutes: metric("minutes"), ascentM: metric("ascentM"), activeKcal: metric("activeKcal") };
+}
+export function cyclingEnergy(day: Day, weight = day.snapshot.weight) {
+  if (day.activity.cycling !== null)
+    return { source: "manual", kcal: day.activity.cycling * weight / 105 };
+  const rides = day.rides ?? [];
+  if (rides.length && rides.every(r => r.result?.activeKcal != null)) {
+    const kcal = rides.reduce((sum, r) => sum + r.result!.activeKcal!, 0);
+    return { source: "device", kcal: kcal * weight / day.snapshot.weight };
+  }
+  return { source: "model", kcal: MODES[day.mode].cycling * weight / 105 };
+}
 export function expenditure(
   day: Day,
   weight = day.snapshot.weight,
   correction = day.snapshot.correction,
 ) {
   const m = MODES[day.mode];
-  const cycling = day.activity.cycling ?? m.cycling;
+  const cycling = cyclingEnergy(day, weight);
   const activity =
     day.mode === "yamato"
       ? 250 + (300 * (day.activity.workHours ?? 5)) / 5
       : m.activity;
   return (
     resting({ ...day.snapshot, weight }) +
-    ((activity + cycling + day.activity.extra) * weight) / 105 +
+    ((activity + day.activity.extra) * weight) / 105 + cycling.kcal +
     correction
   );
 }
@@ -140,7 +158,7 @@ export function forecast(s: State, asOf = today()) {
         intake = 0;
       if (kind === "actual") {
         for (const d of recent) {
-          burn += expenditure({ ...d, snapshot: base.snapshot }, kg, correction.value);
+          burn += expenditure({ ...d, snapshot: { ...base.snapshot, weight: d.snapshot.weight } }, kg, correction.value);
           intake += totals(d.entries).kcal;
         }
         burn /= recent.length;
@@ -187,6 +205,13 @@ export function weekStats(s: State, week: string) {
     end,
     days,
     complete,
+    cycling: {
+      daily: Array.from({ length: 7 }, (_, i) => {
+        const date = addDays(week, i), day = s.days[date];
+        return { date, ...rideTotals(day?.rides ?? []), energy: day ? cyclingEnergy(day) : null };
+      }),
+      totals: rideTotals(days.flatMap(d => d.rides ?? [])),
+    },
     weights,
     avg: complete.length
       ? complete.reduce((n, d) => n + totals(d.entries).kcal, 0) /
@@ -203,19 +228,38 @@ export function weekStats(s: State, week: string) {
     unknown: complete.some((d) => totals(d.entries).unknown),
   };
 }
+export function weekPredictionComparison(s: State, week: string) {
+  const last = weekStats(s, week).weights.at(-1);
+  if (!last) return null;
+  const baseline = addDays(last.date, -7);
+  if (!s.weights.some(w => w.date <= baseline)) return null;
+  const prediction = forecast(s, baseline).actual?.rows.find(row => row.date === last.date);
+  return prediction ? { baseline, date: last.date, projectedKg: prediction.kg,
+    measuredKg: last.kg, differenceKg: last.kg - prediction.kg } : null;
+}
+// A validated import or browser save may reorder object fields without changing the report.
+export function sourceJson(input: unknown) {
+  return JSON.stringify(input, (_, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+      : value);
+}
 export function sourceData(s: State, week: string) {
   const w = weekStats(s, week);
-  return JSON.stringify({
+  return sourceJson({
     days: w.days.sort((a, b) => a.date.localeCompare(b.date)),
     weights: s.weights.filter((x) => x.date <= w.end).sort((a,b) => a.date.localeCompare(b.date)),
-    contextDays: Object.values(s.days).filter((d) => d.date >= addDays(w.end, -28) && d.date <= w.end).sort((a,b) => a.date.localeCompare(b.date)),
+    contextDays: Object.values(s.days).filter((d) => d.date >= addDays(week, -35) && d.date <= w.end).sort((a,b) => a.date.localeCompare(b.date)),
     profile: s.profile,
   });
 }
 export async function sourceHash(s: State, week: string) {
+  return digestText(sourceData(s, week));
+}
+export async function digestText(value: string) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(sourceData(s, week)),
+    new TextEncoder().encode(value),
   );
   return Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, "0"),
@@ -239,25 +283,35 @@ export async function summary(s: State, week: string): Promise<Review> {
     sections: [
       {
         title: "记录完整度",
-        text: `完整记录 ${w.complete.length}/7 天，部分记录 ${w.days.length - w.complete.length} 天，未记录 ${7 - w.days.length} 天。统计仅使用完整日，漏记不按零摄入处理。`,
+        text: `完整记录 ${w.complete.length}/7 天，部分记录 ${w.days.length - w.complete.length} 天，未记录 ${7 - w.days.length} 天。`,
       },
       {
         title: "饮食与活动",
         text:
           w.avg === null
             ? "还没有完整日记录，暂不计算平均摄入和累计缺口。"
-            : `完整日平均摄入 ${round(w.avg)} kcal，已知蛋白质平均 ${round(w.protein!)} g${w.unknown ? "（部分营养未知）" : ""}。估计累计缺口 ${round(w.deficit)} kcal。${modes}。油和酱汁请按实际补充。`,
+            : `完整日平均摄入 ${round(w.avg)} kcal，已知蛋白质平均 ${round(w.protein!)} g${w.unknown ? "（部分营养未知）" : ""}。估计累计缺口 ${round(w.deficit)} kcal。${modes}。`,
+      },
+      {
+        title: "骑行记录",
+        text: w.cycling.totals.count
+          ? [`本周记录 ${w.cycling.totals.count} 次骑行`,
+              ...(["distanceKm", "minutes", "ascentM"] as const).flatMap((key, i) => {
+                const metric = w.cycling.totals[key];
+                return metric.total === null ? [] : [`${metric.count} 次合计 ${Number(metric.total.toFixed(1))} ${["km", "分钟", "m 爬升"][i]}`];
+              })].join("，") + "。"
+          : "本周没有上传骑行记录。",
       },
       {
         title: "体重观察",
         text:
           w.weights.length >= 2
-            ? `本周 ${w.weights.length} 次称重，首末相差 ${(w.weights.at(-1)!.kg - w.weights[0].kg).toFixed(1)} kg。短期变化也受水分影响，需结合后续趋势观察。`
-            : `本周称重 ${w.weights.length} 次，暂不判断周内体重变化。`,
+            ? `本周 ${w.weights.length} 次称重，首末相差 ${(w.weights.at(-1)!.kg - w.weights[0].kg).toFixed(1)} kg。`
+            : `本周称重 ${w.weights.length} 次。`,
       },
       {
         title: "下周的小行动",
-        text: `${w.complete.length < 5 ? "先把漏记餐次补齐，再判断缺口；" : "继续保留实际替换和加餐记录；"}每周在相近条件下称重几次。${w.complete.some((d) => expenditure(d) - totals(d.entries).kcal > 1000) ? "有完整日的估计缺口超过 1,000 kcal，不以缺口越大作为表现越好的依据；关注饥饿、疲劳与恢复。" : "把饥饿、疲劳或睡眠变化记在当天备注中。"}`,
+        text: `${w.complete.length < 5 ? "先把漏记餐次补齐，再判断缺口；" : "继续保留实际替换和加餐记录；"}每周在相近条件下称重几次。${w.complete.some((d) => expenditure(d) - totals(d.entries).kcal > 1000) ? "有完整日的估计缺口超过 1,000 kcal，下周同步记录这些日子的饥饿感与恢复情况。" : "把饥饿、疲劳或睡眠变化记在当天备注中。"}`,
       },
     ],
   };

@@ -1,0 +1,1 @@
+ALTER TABLE `food_photos` ADD `note` text;
