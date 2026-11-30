@@ -25,7 +25,7 @@
 
        {"day":"2026-11-29","id":"原骑行 UUID","result":{"distanceKm":18.2,"minutes":55,"ascentM":null,"activeKcal":320,"description":"晚间返程，用户记为逆风。"}}
 
-3. GET /api/rides?day=<day>&id=<id> 确认 status=done。超时或冲突先回读，再按原编号重试。
+3. GET /api/rides?day=<day>&id=<id> 确认 status=done。已移除的骑行返回 404，跳过该项。超时或冲突先回读，再按原编号重试。
 
 ## 日报
 

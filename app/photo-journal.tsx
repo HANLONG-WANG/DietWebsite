@@ -48,7 +48,8 @@ export function MealPhotos({ jobs, disabled, onDelete }: {
       <span>{job.status === "done" ? <Check size={14} /> : <Clock3 size={14} />}
         {job.status === "done" ? "已入账" : job.status === "pending" ? "待识别" : "照片待清理"}</span>
       <button className="text-button" disabled={disabled} onClick={() => {
-        if (job.grouping === "legacy" && job.status === "done" && !confirm("删除整餐照片及其关联的全部食品？")) return;
+        const target = job.grouping === "legacy" ? "整餐照片及其关联的全部食品" : `「${label}」及其照片`;
+        if (!confirm(job.status === "deleting" ? `继续删除${target}？` : `删除${target}？`)) return;
         onDelete(job.id);
       }} aria-label={`删除${label}`}>{job.status === "deleting" ? "重试删除" : "删除"}</button>
     </div>;
@@ -156,7 +157,9 @@ export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; o
       <label className="field"><span>备注（选填）</span>
         <textarea rows={2} maxLength={1000} placeholder="例如：只吃了半包" value={item.note} onChange={e => edit(item.id, { note: e.target.value })} />
       </label>
-      {foods.length > 1 && !item.saved && <button className="text-button" onClick={() => setFoods(items => items.filter(f => f.id !== item.id))}>移除本项</button>}
+      {foods.length > 1 && !item.saved && <button className="text-button" onClick={() => {
+        if (confirm(`移除尚未提交的食品 ${i + 1} 及所选照片？`)) setFoods(items => items.filter(f => f.id !== item.id));
+      }}>移除本项</button>}
     </fieldset>)}
     <button className="button" disabled={busy} onClick={() => setFoods(items => [...items, newFood()])}>＋ 添加食品</button>
     {notice && <p className="notice" role="alert">{notice}</p>}

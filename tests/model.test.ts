@@ -14,6 +14,7 @@ import {
   addDays,
   weekStats,
 } from "../lib/model";
+import { changedLockedDay } from "../lib/day-lock";
 import { dailyHash } from "../lib/daily-report";
 import { envelopeSchema } from "../lib/validation";
 test("all PDF templates match published energy totals including both lunches", () => {
@@ -127,4 +128,24 @@ test("daily reports depend on that day's sources and exclude saved reports", asy
   assert.equal(await dailyHash(s, day), hash);
   s.days[day].note = "傍晚骑车";
   assert.notEqual(await dailyHash(s, day), hash);
+});
+
+test("locked dates survive browser saves and imports while rides remain editable", () => {
+  const state = defaultState(), date = "2026-11-02";
+  const day = state.days[date] = makeDay(state, date);
+  day.complete = true;
+  state.weights.push({ id: "w", date, kg: 100, note: "" });
+  const next = structuredClone(state);
+  next.days[date].rides = [{ id: crypto.randomUUID(), imageSet: crypto.randomUUID(),
+    text: "通勤", imageCount: 0, result: null }];
+  next.days[date].updatedAt = new Date().toISOString();
+  assert.equal(changedLockedDay(state, next), undefined);
+  next.days[date].complete = false;
+  assert.equal(changedLockedDay(state, next), date);
+  next.days[date].complete = true;
+  next.weights = [];
+  assert.equal(changedLockedDay(state, next), date);
+  next.weights = state.weights;
+  next.days[date].entries = template("cycle");
+  assert.equal(changedLockedDay(state, next), date);
 });

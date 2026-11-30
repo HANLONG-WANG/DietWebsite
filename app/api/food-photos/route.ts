@@ -5,6 +5,7 @@ import { serviceIdentity } from "../../../lib/service-identity";
 import { errorResponse, HttpError, load, save, sameOrigin } from "../../../lib/storage";
 import { date, mealSchema, photoResult } from "../../../lib/validation";
 import { jpegBuffers, readImage, storeImages } from "../../../lib/uploaded-images";
+import { lockedDayMessage } from "../../../lib/day-lock";
 import { makeDay } from "../../../lib/model";
 import type { Meal } from "../../../lib/types";
 
@@ -63,13 +64,21 @@ export async function POST(request: Request) {
       throw new HttpError(400, "请选择日期、餐次和 1 至 4 张照片");
     const { id, day, meal } = parsed.data;
     const buffers = await jpegBuffers(files);
-    await load(user.userId);
+    const { state } = await load(user.userId);
     const existing = await env.DB!.prepare("SELECT * FROM food_photos WHERE id=?").bind(id).first<Job>();
     if (existing) return json(describe(await findJob(id, user.userId)));
+    if (state.days[day]?.complete) throw new HttpError(409, lockedDayMessage(day));
     const keys = await storeImages(`food-photos/${crypto.randomUUID()}`, buffers);
-    const inserted = await env.DB!.prepare("INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note) VALUES(?,?,?,?,?,?,?)")
-      .bind(id, user.userId, day, meal, JSON.stringify(keys), new Date().toISOString(), parsed.data.note ?? null).run();
-    if (!inserted.meta.changes) await env.BUCKET!.delete(keys);
+    // Recheck at insertion because the day may have been locked during upload.
+    const inserted = await env.DB!.prepare(`INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note)
+      SELECT ?,?,?,?,?,?,? WHERE COALESCE((SELECT json_extract(payload, ?) FROM journal WHERE id='personal'),0)=0`)
+      .bind(id, user.userId, day, meal, JSON.stringify(keys), new Date().toISOString(), parsed.data.note ?? null,
+        `$.days."${day}".complete`).run();
+    if (!inserted.meta.changes) {
+      await env.BUCKET!.delete(keys);
+      const retry = await env.DB!.prepare("SELECT id FROM food_photos WHERE id=?").bind(id).first();
+      if (!retry) throw new HttpError(409, lockedDayMessage(day));
+    }
     return json(describe(await findJob(id, user.userId)));
   } catch (e) { return errorResponse(e); }
 }
@@ -95,7 +104,6 @@ export async function PUT(request: Request) {
     if (day.entries.length > 200) throw new HttpError(409, "当天饮食记录超过容量");
     const now = new Date().toISOString();
     day.updatedAt = now;
-    day.complete = false;
     state.days[job.day] = day;
     // The queue transition and revision-checked journal write share one D1 transaction.
     const db = env.DB!;
@@ -131,16 +139,16 @@ export async function DELETE(request: Request) {
       .bind(id, user.userId).first<Job>();
     if (!job) return new Response(null, { status: 204 });
 
+    const { state, revision } = await load(user.userId);
+    const day = state.days[job.day];
+    if (day?.complete) throw new HttpError(409, lockedDayMessage(job.day));
     if (!job.deleting) {
-      const { state, revision } = await load(user.userId);
-      const day = state.days[job.day];
       const belongs = (e: { id: string }) => e.id.startsWith(`photo-${job.id}-`);
       const entries = day?.entries.filter(e => entryId ? e.id !== entryId : !belongs(e));
       const changed = day && entries && entries.length !== day.entries.length;
       const now = new Date().toISOString();
       if (changed) {
         day.entries = entries;
-        day.complete = false;
         day.updatedAt = now;
       }
       if (entryId && entries?.some(belongs)) {

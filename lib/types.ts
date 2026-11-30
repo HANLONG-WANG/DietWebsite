@@ -41,6 +41,7 @@ export type RideResult = {
   description: string;
 };
 export type Ride = {
+  deleting?: boolean;
   id: string;
   text: string;
   imageSet: string;

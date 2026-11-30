@@ -24,14 +24,14 @@ export async function GET(request: Request) {
     if (day !== null && !date.safeParse(day).success) throw new HttpError(400, "日期无效");
     if (id) {
       const ride = day && state.days[day]?.rides?.find(r => r.id === id);
-      if (!ride || !day) throw new HttpError(404, "未找到骑行记录");
+      if (!ride || ride.deleting || !day) throw new HttpError(404, "未找到骑行记录");
       const index = params.get("image");
       if (index === null) return json(describe(day, ride));
       if (!/^\d+$/.test(index) || Number(index) >= ride.imageCount) throw new HttpError(404, "未找到截图");
       return await readImage(`rides/${ride.imageSet}/${Number(index)}.jpg`);
     }
     const days = day ? [state.days[day]].filter(Boolean) : Object.values(state.days);
-    return json({ jobs: days.flatMap(d => (d.rides ?? []).filter(r => day || !r.result).map(r => describe(d.date, r))) });
+    return json({ jobs: days.flatMap(d => (d.rides ?? []).filter(r => !r.deleting && (day || !r.result)).map(r => describe(d.date, r))) });
   } catch (e) { return errorResponse(e); }
 }
 export async function POST(request: Request) {
@@ -71,12 +71,44 @@ export async function PUT(request: Request) {
     const { state, revision } = await load(owner);
     const { day, id, result } = body.data;
     const ride = state.days[day]?.rides?.find(r => r.id === id);
-    if (!ride) throw new HttpError(404, "未找到骑行记录");
+    if (!ride || ride.deleting) throw new HttpError(404, "未找到骑行记录");
     if (!ride.result) {
       ride.result = result;
       state.days[day].updatedAt = new Date().toISOString();
       await save(owner, state, revision);
     }
     return json(describe(day, ride));
+  } catch (e) { return errorResponse(e); }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    sameOrigin(request);
+    const user = await getChatGPTUser();
+    if (!user) throw new HttpError(401, "请先登录再删除骑行");
+    const input = identity.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+    if (!input.success) throw new HttpError(400, "骑行编号或日期无效");
+    const { day, id } = input.data;
+    const current = await load(user.userId);
+    const record = current.state.days[day];
+    const ride = record?.rides?.find(r => r.id === id);
+    if (!ride) return new Response(null, { status: 204 });
+
+    // Keep image references until removal succeeds so a failed delete can resume.
+    if (ride.imageCount) {
+      if (!ride.deleting) {
+        ride.deleting = true;
+        await save(user.userId, current.state, current.revision);
+      }
+      await env.BUCKET!.delete(Array.from({ length: ride.imageCount }, (_, i) => `rides/${ride.imageSet}/${i}.jpg`));
+    }
+    const latest = ride.imageCount ? await load(user.userId) : current;
+    const target = latest.state.days[day];
+    if (target?.rides?.some(r => r.id === id && r.imageSet === ride.imageSet)) {
+      target.rides = target.rides.filter(r => r.id !== id);
+      target.updatedAt = new Date().toISOString();
+      await save(user.userId, latest.state, latest.revision);
+    }
+    return new Response(null, { status: 204 });
   } catch (e) { return errorResponse(e); }
 }

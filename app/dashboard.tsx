@@ -91,6 +91,7 @@ import {
   weekStats,
   sourceHash,
 } from "../lib/model";
+import { changedLockedDay, lockedDayMessage } from "../lib/day-lock";
 import { dailyHash } from "../lib/daily-report";
 import { envelopeSchema } from "../lib/validation";
 const icons = {
@@ -225,6 +226,8 @@ export default function Dashboard({ userId }: { userId: string }) {
     [message, setMessage] = useState(""),
     [modal, setModal] = useState<ReactNode>(null),
     [queue, setQueue] = useState(false),
+    [changingCompletion, setChangingCompletion] = useState(false),
+    [deletingRide, setDeletingRide] = useState(false),
     [deletingPhoto, setDeletingPhoto] = useState(false);
   const latest = useRef<Envelope | null>(null),
     saving = useRef(false),
@@ -271,6 +274,11 @@ export default function Dashboard({ userId }: { userId: string }) {
       ...latest.current,
       state: fn(structuredClone(latest.current.state)),
     };
+    const locked = changedLockedDay(latest.current.state, next.state);
+    if (locked) {
+      setMessage(lockedDayMessage(locked));
+      return;
+    }
     replace(next);
     dirty.current = true;
     localStorage.setItem(key, JSON.stringify(next));
@@ -351,6 +359,44 @@ export default function Dashboard({ userId }: { userId: string }) {
       setDeletingPhoto(false);
     }
   }
+  async function setDayComplete(complete: boolean) {
+    if (saving.current) return;
+    setChangingCompletion(true);
+    try {
+      if (dirty.current) await persist();
+      if (dirty.current) return;
+      const response = await fetch("/api/state", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ day: date, complete }),
+      });
+      const result = await response.json() as Envelope & { error?: string };
+      if (!response.ok) throw Error(result.error || "更新记全状态失败");
+      if (!dirty.current && result.revision >= (latest.current?.revision ?? 0)) replace(result);
+      setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "更新记全状态失败");
+    } finally {
+      setChangingCompletion(false);
+      photos.reload();
+    }
+  }
+  async function deleteRide(id: string) {
+    if (!confirm("删除这次骑行及其截图和识别结果？")) return;
+    setDeletingRide(true);
+    try {
+      const response = await fetch("/api/rides?" + new URLSearchParams({ day: date, id }), { method: "DELETE" });
+      if (!response.ok) {
+        const result = await response.json() as { error?: string };
+        throw Error(result.error || "删除骑行失败");
+      }
+      setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "删除骑行失败");
+    } finally {
+      setDeletingRide(false);
+      photos.reload();
+    }
+  }
   const close = () => setModal(null);
   if (!data)
     return (
@@ -376,16 +422,18 @@ export default function Dashboard({ userId }: { userId: string }) {
   }
   function deleteEntry(entry: Entry) {
     const job = photos.jobs.find(j => entry.id.startsWith(`photo-${j.id}-`));
+    const lastPhotoEntry = job && d.entries.filter(e => e.id.startsWith(`photo-${job.id}-`)).length === 1;
+    const target = lastPhotoEntry ? `「${entry.name}」及其原照片` : `「${entry.name}」`;
+    if (!confirm(`删除${target}？`)) return;
     if (job) {
       void deletePhoto(job.id, entry.id);
       return;
     }
-    updateDay(day => ({ ...day, complete: false, entries: day.entries.filter(e => e.id !== entry.id) }));
+    updateDay(day => ({ ...day, entries: day.entries.filter(e => e.id !== entry.id) }));
   }
   function addEntries(entries: Entry[]) {
     updateDay((day) => ({
       ...day,
-      complete: false,
       entries: [
         ...day.entries,
         ...entries.map((e) => ({ ...e, id: crypto.randomUUID() })),
@@ -393,6 +441,19 @@ export default function Dashboard({ userId }: { userId: string }) {
     }));
   }
   function foodModal(meal: Meal, entry?: Entry) {
+    if (d.complete && entry) {
+      setModal(<div className="modal-body">
+        <p className="quiet">{MEALS[meal]} · 已记全</p>
+        <h2>{entry.name}</h2>
+        <p>{entry.quantity} {entry.unit} · {round(entry.kcal)} kcal</p>
+        <p>{[["蛋白质", entry.protein], ["脂肪", entry.fat], ["碳水", entry.carbs]]
+          .map(([label, value]) => `${label} ${value == null ? "未知" : `${value} g`}`).join(" · ")}</p>
+        <p>{entry.basis}</p>
+        <p className="quiet">{entry.source}</p>
+        {entry.note && <p>{entry.note}</p>}
+      </div>);
+      return;
+    }
     setModal(
       <FoodEditor
         foods={[...s.foods, ...FOODS]}
@@ -412,7 +473,6 @@ export default function Dashboard({ userId }: { userId: string }) {
             day.entries = entry
               ? day.entries.map((x) => (x.id === entry.id ? e : x))
               : [...day.entries, e];
-            day.complete = false;
             day.updatedAt = new Date().toISOString();
             st.days[date] = day;
             if (favorite) {
@@ -426,11 +486,11 @@ export default function Dashboard({ userId }: { userId: string }) {
       />,
     );
   }
-  function weightModal() {
+  function weightModal(weightDate = date) {
     setModal(
       <WeightEditor
         state={s}
-        date={date}
+        date={weightDate}
         onClose={close}
         onSave={(weight) => {
           change((st) => {
@@ -474,7 +534,7 @@ export default function Dashboard({ userId }: { userId: string }) {
     </div>
   );
   return (
-    <div className="app-shell">
+    <div className="app-shell" inert={changingCompletion || undefined}>
       <aside className="sidebar">
         <a className="brand" href="/" aria-label="朝夕食记首页">
           <span>
@@ -633,6 +693,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                     return (
                       <button
                         key={id}
+                        disabled={d.complete}
                         className={d.mode === id ? "mode active" : "mode"}
                         onClick={() =>
                           updateDay((day) => ({
@@ -643,7 +704,6 @@ export default function Dashboard({ userId }: { userId: string }) {
                               workHours: null,
                               extra: 0,
                             },
-                            complete: false,
                           }))
                         }
                       >
@@ -658,6 +718,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                   <span>{MODES[d.mode].description}</span>
                   <button
                     className="text-button"
+                    disabled={d.complete}
                     onClick={() =>
                       setModal(
                         <ActivityEditor
@@ -666,7 +727,6 @@ export default function Dashboard({ userId }: { userId: string }) {
                             updateDay((day) => ({
                               ...day,
                               activity,
-                              complete: false,
                             }));
                             close();
                           }}
@@ -684,9 +744,11 @@ export default function Dashboard({ userId }: { userId: string }) {
                       <RideEditor day={date} onSaved={() => { photos.reload(); close(); }} />
                     )}><Plus size={15} /> 记录骑行</button></div>
                   {(d.rides ?? []).map((ride, i) => <div className="ride-row" key={ride.id}>
-                    <div className="ride-heading"><strong>第 {i + 1} 次骑行</strong><span className="tag">{ride.result ? "已识别" : "待识别"}</span></div>
+                    <div className="ride-heading"><strong>第 {i + 1} 次骑行</strong><span className="tag">{ride.deleting ? "待删除" : ride.result ? "已识别" : "待识别"}</span></div>
+                    <button className="text-button" disabled={deletingRide || status !== "saved"}
+                      onClick={() => void deleteRide(ride.id)}>{ride.deleting ? "重试删除骑行" : "删除这次骑行"}</button>
                     {ride.text && <p>{ride.text}</p>}
-                    {ride.imageCount > 0 && <div className="meal-photo-links">{Array.from({ length: ride.imageCount }, (_, j) => {
+                    {!ride.deleting && ride.imageCount > 0 && <div className="meal-photo-links">{Array.from({ length: ride.imageCount }, (_, j) => {
                       const src = `/api/rides?day=${date}&id=${ride.id}&image=${j}`;
                       return <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`第 ${i + 1} 次骑行截图 ${j + 1}`} /></a>;
                     })}</div>}
@@ -706,6 +768,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                     </div>
                     <button
                       className="text-button"
+                      disabled={d.complete}
                       onClick={() => {
                         const prev = s.days[addDays(date, -1)];
                         if (!prev?.entries.length) {
@@ -721,7 +784,6 @@ export default function Dashboard({ userId }: { userId: string }) {
                               ...e,
                               id: crypto.randomUUID(),
                             })),
-                            complete: false,
                           }));
                       }}
                     >
@@ -769,6 +831,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                         {d.mode === "double" && meal === "lunch" && (
                           <div className="branch">
                             <button
+                              disabled={d.complete}
                               className={d.branch === "fish" ? "selected" : ""}
                               onClick={() =>
                                 updateDay((x) => ({ ...x, branch: "fish" }))
@@ -777,6 +840,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                               青花鱼午餐
                             </button>
                             <button
+                              disabled={d.complete}
                               className={d.branch === "pork" ? "selected" : ""}
                               onClick={() =>
                                 updateDay((x) => ({ ...x, branch: "pork" }))
@@ -804,7 +868,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                                 <button
                                   className="icon-button"
                                   aria-label={`删除${e.name}`}
-                                  disabled={e.id.startsWith("photo-") && (deletingPhoto || status !== "saved" || !photos.loaded || photos.listError)}
+                                  disabled={d.complete || (e.id.startsWith("photo-") && (deletingPhoto || status !== "saved" || !photos.loaded || photos.listError))}
                                   onClick={() => deleteEntry(e)}
                                 >
                                   <X size={15} />
@@ -835,13 +899,13 @@ export default function Dashboard({ userId }: { userId: string }) {
                           </div>
                         )}
                         <MealPhotos jobs={photos.jobs.filter(job => job.meal === meal)}
-                          disabled={deletingPhoto || status !== "saved"} onDelete={deletePhoto} />
+                          disabled={d.complete || deletingPhoto || status !== "saved"} onDelete={deletePhoto} />
                         <div className="meal-actions">
                           <div>
-                            <button className="text-button" onClick={() => foodModal(meal)}>
+                            <button className="text-button" disabled={d.complete} onClick={() => foodModal(meal)}>
                               <Plus size={16} /> 添加食物
                             </button>
-                            <button className="text-button" onClick={() => setModal(
+                            <button className="text-button" disabled={d.complete} onClick={() => setModal(
                               <PhotoEditor day={date} meal={meal} onSaved={() => { photos.reload(); close(); }} />
                             )}>
                               <Camera size={16} /> 拍照记录
@@ -873,6 +937,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                             {recommended.length > 0 && (
                               <button
                                 className="template-button"
+                                disabled={d.complete}
                                 onClick={() =>
                                   setModal(
                                     <TemplatePicker
@@ -902,6 +967,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                         {s.meals.map((m) => (
                           <Button
                             key={m.id}
+                            disabled={d.complete}
                             onClick={() =>
                               setModal(
                                 <SavedMealPicker
@@ -936,6 +1002,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                     </div>
                     <textarea
                       key={date}
+                      readOnly={d.complete}
                       placeholder="饿不饿、累不累，或是今天值得记住的小事…"
                       defaultValue={d.note}
                       onBlur={(e) =>
@@ -947,6 +1014,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                       <label>
                         昨晚睡眠{" "}
                         <input
+                          readOnly={d.complete}
                           aria-label="昨晚睡眠小时"
                           type="number"
                           min="0"
@@ -966,6 +1034,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                         小时
                       </label>
                       <select
+                        disabled={d.complete}
                         aria-label="身体感受"
                         value={d.feeling}
                         onChange={(e) =>
@@ -1084,21 +1153,22 @@ export default function Dashboard({ userId }: { userId: string }) {
                       className={
                         d.complete ? "complete-button done" : "complete-button"
                       }
+                      disabled={changingCompletion || deletingPhoto || status === "saving" || status === "error"}
                       onClick={() => {
                         if (
-                          !d.complete &&
-                          !d.entries.length &&
+                          !d.complete && !d.entries.length && !photos.jobs.some(job => job.status === "pending") &&
                           !confirm(
-                            "当天没有食物记录。确实全天没有摄入热量，仍标记完整吗？",
+                            "当天还没有已入账的食物，仍标记为记全吗？",
                           )
                         )
                           return;
-                        updateDay((x) => ({ ...x, complete: !x.complete }));
+                        void setDayComplete(!d.complete);
                       }}
                     >
                       <CheckCheck size={17} />
-                      {d.complete ? "已完成记录 · 点击重新编辑" : "今天记全了"}
+                      {d.complete ? "已记全 · 点击重新编辑" : "今天记全了"}
                     </button>
+                    {d.complete && <p className="quiet">当天记录已锁定。仍可记录骑行，AI 识别和报告会继续更新。</p>}
                   </section>
                   <section className="weight-card">
                     <div className="section-heading">
@@ -1114,8 +1184,9 @@ export default function Dashboard({ userId }: { userId: string }) {
                       <span>kg</span>
                       <button
                         className="round-add"
+                        disabled={d.complete}
                         aria-label="记录体重"
-                        onClick={weightModal}
+                        onClick={() => weightModal()}
                       >
                         <Plus size={19} />
                       </button>
@@ -1193,7 +1264,7 @@ export default function Dashboard({ userId }: { userId: string }) {
           {page === "progress" && (
             <Progress
               state={s}
-              onWeight={weightModal}
+              onWeight={() => weightModal()}
               onDelete={(id) => {
                 if (confirm("删除这条称重记录？"))
                   change((st) => {
@@ -1201,25 +1272,7 @@ export default function Dashboard({ userId }: { userId: string }) {
                     return st;
                   });
               }}
-              onEdit={(wdate) =>
-                setModal(
-                  <WeightEditor
-                    state={s}
-                    date={wdate}
-                    onClose={close}
-                    onSave={(weight) => {
-                      change((st) => {
-                        st.weights = st.weights.filter(
-                          (w) => w.date !== weight.date && w.id !== weight.id,
-                        );
-                        st.weights.push(weight);
-                        return st;
-                      });
-                      close();
-                    }}
-                  />,
-                )
-              }
+              onEdit={weightModal}
             />
           )}
           {page === "daily" && <DailyReports state={s} date={date} dateNav={dateNav} onSelect={setDate}
@@ -1623,7 +1676,9 @@ function WeightEditor({
   onClose: () => void;
   onSave: (w: State["weights"][number]) => void;
 }) {
-  const w = state.weights.find((x) => x.date === date);
+  const [targetDate, setTargetDate] = useState(date);
+  const w = state.days[date]?.complete ? undefined : state.weights.find(x => x.date === date);
+  const locked = !!state.days[targetDate]?.complete;
   return (
     <div className="modal-body">
       <p className="eyebrow">SMALL STEPS MATTER</p>
@@ -1634,6 +1689,7 @@ function WeightEditor({
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (locked) return;
           const f = new FormData(e.currentTarget);
           onSave({
             id: w?.id ?? crypto.randomUUID(),
@@ -1649,7 +1705,8 @@ function WeightEditor({
             type="date"
             required
             max={today()}
-            defaultValue={date}
+            value={targetDate}
+            onChange={e => setTargetDate(e.target.value)}
           />
         </Field>
         <Field label="体重（kg）">
@@ -1673,7 +1730,8 @@ function WeightEditor({
             placeholder="晨重／饭后／经期等"
           />
         </Field>
-        <Button primary>保存体重</Button>
+        {locked && <p className="quiet">该日期已记全，请先重新编辑当天记录。</p>}
+        <Button primary disabled={locked}>保存体重</Button>
       </form>
     </div>
   );
@@ -2099,6 +2157,7 @@ function Progress({
                 <div key={w.id}>
                   <button
                     className="text-button"
+                    disabled={s.days[w.date]?.complete}
                     onClick={() => onEdit(w.date)}
                   >
                     {w.date}
@@ -2110,6 +2169,7 @@ function Progress({
                   <button
                     className="icon-button"
                     aria-label={`删除 ${w.date} 体重`}
+                    disabled={s.days[w.date]?.complete}
                     onClick={() => onDelete(w.id)}
                   >
                     <Trash2 size={16} />
@@ -2360,6 +2420,11 @@ function SettingsPanel({
   async function importFile(f: File) {
     try {
       const parsed = envelopeSchema.parse(JSON.parse(await f.text()));
+      const locked = changedLockedDay(s, parsed.state);
+      if (locked) {
+        setNotice(lockedDayMessage(locked));
+        return;
+      }
       if (
         confirm("导入会用备份替换当前所有记录。建议先导出当前备份，是否继续？")
       ) {

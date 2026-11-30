@@ -58,6 +58,7 @@ export const rideResult = z.object({
   description: z.string().trim().min(1).max(1000),
 });
 const ride = z.object({
+  deleting: z.boolean().optional(),
   id: z.string().uuid(), text: z.string().max(3000), imageSet: z.string().uuid(),
   imageCount: z.number().int().min(0).max(4), result: rideResult.nullable(),
 });
