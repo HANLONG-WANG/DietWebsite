@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { serviceIdentity } from "../../../lib/service-identity";
@@ -6,11 +5,15 @@ import { errorResponse, HttpError, load, sameOrigin, save } from "../../../lib/s
 import { makeDay } from "../../../lib/model";
 import type { Ride } from "../../../lib/types";
 import { date, rideResult } from "../../../lib/validation";
-import { jpegBuffers, readImage, storeImages } from "../../../lib/uploaded-images";
+import { imageKeys, uploadedBatches } from "../../../lib/photo-batches";
+import { deleteImages, jpegBuffers, readImage, storeImages } from "../../../lib/uploaded-images";
 
 export const dynamic = "force-dynamic";
 const json = (value: unknown) => Response.json(value, { headers: { "Cache-Control": "private, no-store" } });
 const identity = z.object({ day: date, id: z.string().uuid() });
+function rideKeys(ride: Ride) {
+  return imageKeys("rides", ride.imageBatches ?? [{ set: ride.imageSet, count: ride.imageCount }]);
+}
 function describe(day: string, ride: Ride) {
   return { day, id: ride.id, text: ride.text, result: ride.result, status: ride.result ? "done" : "pending",
     images: Array.from({ length: ride.imageCount }, (_, i) => `/api/rides?day=${day}&id=${ride.id}&image=${i}`) };
@@ -28,7 +31,12 @@ export async function GET(request: Request) {
       const index = params.get("image");
       if (index === null) return json(describe(day, ride));
       if (!/^\d+$/.test(index) || Number(index) >= ride.imageCount) throw new HttpError(404, "未找到截图");
-      return await readImage(`rides/${ride.imageSet}/${Number(index)}.jpg`);
+      let offset = Number(index);
+      for (const batch of ride.imageBatches ?? [{ set: ride.imageSet, count: ride.imageCount }]) {
+        if (offset < batch.count) return await readImage(`rides/${batch.set}/${offset}.jpg`);
+        offset -= batch.count;
+      }
+      throw new HttpError(404, "未找到截图");
     }
     const days = day ? [state.days[day]].filter(Boolean) : Object.values(state.days);
     return json({ jobs: days.flatMap(d => (d.rides ?? []).filter(r => !r.deleting && (day || !r.result)).map(r => describe(d.date, r))) });
@@ -40,23 +48,26 @@ export async function POST(request: Request) {
     const user = await getChatGPTUser();
     if (!user) throw new HttpError(401, "请先登录再上传");
     const form = await request.formData();
-    const input = identity.extend({ text: z.string().trim().max(3000) }).safeParse(Object.fromEntries(form));
+    const input = identity.extend({ text: z.string() }).safeParse(Object.fromEntries(form));
     if (!input.success) throw new HttpError(400, "骑行资料格式不正确");
     const { day, id, text } = input.data;
     const { state, revision } = await load(user.userId);
     const d = state.days[day] ?? makeDay(state, day);
     const existing = d.rides?.find(r => r.id === id);
     if (existing) return json(describe(day, existing));
+    const batches = await uploadedBatches(form, user.userId, id, "rides");
     const buffers = await jpegBuffers(form.getAll("photos"));
-    if (!buffers.length && !text) throw new HttpError(400, "请添加截图或文字");
-    const ride = { id, text, imageSet: crypto.randomUUID(), imageCount: buffers.length, result: null };
+    if (!batches.length && !buffers.length && !text.trim()) throw new HttpError(400, "请添加截图或文字");
+    const ride: Ride = { id, text, imageSet: crypto.randomUUID(),
+      imageCount: batches.reduce((sum, b) => sum + b.count, buffers.length),
+      ...(batches.length ? { imageBatches: batches } : {}), result: null };
     const keys = await storeImages(`rides/${ride.imageSet}`, buffers);
     (d.rides ??= []).push(ride);
     d.updatedAt = new Date().toISOString();
     state.days[day] = d;
-    try { await save(user.userId, state, revision); }
+    try { await save(user.userId, state, revision, undefined, batches.map(b => b.set)); }
     catch (e) {
-      if (e instanceof HttpError && e.status === 409 && keys.length) await env.BUCKET!.delete(keys);
+      if (e instanceof HttpError && e.status === 409 && keys.length) await deleteImages(keys);
       throw e;
     }
     return json(describe(day, ride));
@@ -100,7 +111,7 @@ export async function DELETE(request: Request) {
         ride.deleting = true;
         await save(user.userId, current.state, current.revision);
       }
-      await env.BUCKET!.delete(Array.from({ length: ride.imageCount }, (_, i) => `rides/${ride.imageSet}/${i}.jpg`));
+      await deleteImages(rideKeys(ride));
     }
     const latest = ride.imageCount ? await load(user.userId) : current;
     const target = latest.state.days[day];

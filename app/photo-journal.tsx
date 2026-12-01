@@ -76,7 +76,6 @@ function PhotoPicker({ files, disabled, preparing, onPreparing, onChange }: {
   const cameraInput = useRef<HTMLInputElement>(null), libraryInput = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   function select(next: File[]) {
-    if (next.length > 4) { setNotice("每项最多 4 张照片，请减少选择数量。"); return; }
     setNotice("");
     onChange(next);
   }
@@ -84,7 +83,6 @@ function PhotoPicker({ files, disabled, preparing, onPreparing, onChange }: {
     const selected = selectPhotoFiles(Array.from(event.target.files ?? []));
     event.target.value = "";
     if (!selected.length) return;
-    if (files.length + selected.length > 4) { setNotice("每项最多 4 张照片，请减少选择数量。"); return; }
     onPreparing(true);
     setNotice("");
     const ready = [...files], errors: string[] = [];
@@ -102,32 +100,59 @@ function PhotoPicker({ files, disabled, preparing, onPreparing, onChange }: {
     <input type="file" hidden disabled={busy} multiple accept="image/*,.heic,.heif,.mov,.mp4" ref={libraryInput} onChange={addPhotos} />
     {preparing && <p className="quiet" role="status">正在处理照片…</p>}
     {files.length > 0 && <>
-      <div className="photo-selection-head"><strong>已选照片</strong><span>{files.length} / 4</span></div>
+      <div className="photo-selection-head"><strong>已选照片</strong><span>{files.length} 张</span></div>
       <div className="photo-selection">{files.map((file, i) =>
         <SelectedPhoto key={i} index={i} file={file} busy={busy} remove={() => select(files.filter((_, n) => n !== i))} />)}
       </div>
     </>}
-    {files.length < 4 && <div className="photo-sources">
+    <div className="photo-sources">
       <button type="button" className="photo-picker" disabled={busy} onClick={() => cameraInput.current?.click()}>
         <Camera size={22} /><strong>{files.length ? "再拍一张" : "拍照"}</strong>
       </button>
       <button type="button" className="photo-picker" disabled={busy} onClick={() => libraryInput.current?.click()}>
         <ImagePlus size={22} /><strong>从相册选择</strong>
       </button>
-    </div>}
+    </div>
     {notice && <p className="notice" role="alert">{notice}</p>}
   </>;
 }
 
-async function uploadFiles(path: string, fields: Record<string, string>, files: File[]) {
-  const form = new FormData();
-  for (const [name, value] of Object.entries(fields)) form.set(name, value);
-  for (const file of files) form.append("photos", file, "photo.jpg");
+async function postForm(path: string, form: FormData) {
   const res = await fetch(path, { method: "POST", body: form });
   if (!res.ok) {
-    const result = await res.json() as { error?: string };
-    throw Error(result.error || "上传失败，请重试");
+    const result = await res.json().catch(() => ({})) as { error?: string };
+    throw Error(result.error || `上传失败（${res.status}），请重试`);
   }
+  return res;
+}
+
+// Retain an acknowledged batch across retries while its files are still selected.
+const staged = new WeakMap<File, { id: string; files: File[]; set: string; time: number }>();
+async function uploadFiles(path: string, fields: Record<string, string>, files: File[], progress: (s: string) => void) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.set(name, value);
+  if (files.length <= 3) {
+    for (const file of files) form.append("photos", file, "photo.jpg");
+  } else {
+    for (let i = 0; i < files.length; i += 3) {
+      const batch = files.slice(i, i + 3);
+      progress(`正在上传第 ${i + 1}–${i + batch.length} 张，共 ${files.length} 张…`);
+      let cached = staged.get(batch[0]);
+      if (!cached || cached.id !== fields.id || Date.now() - cached.time >= 23 * 3600000 ||
+          cached.files.length !== batch.length || !batch.every((f, j) => cached!.files[j] === f)) {
+        const part = new FormData();
+        part.set("id", fields.id);
+        part.set("kind", path.split("/").at(-1)!);
+        for (const file of batch) part.append("photos", file, "photo.jpg");
+        const { set } = await (await postForm("/api/photo-batches", part)).json() as { set: string };
+        cached = { id: fields.id, files: batch, set, time: Date.now() };
+        staged.set(batch[0], cached);
+      }
+      form.append("batch", cached.set);
+    }
+  }
+  progress("正在保存记录…");
+  await postForm(path, form);
 }
 const newFood = () => ({ id: crypto.randomUUID(), files: [] as File[], note: "", saved: false, preparing: false });
 export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; onSaved: () => void }) {
@@ -141,7 +166,7 @@ export function PhotoEditor({ day, meal, onSaved }: { day: string; meal: Meal; o
     setNotice("");
     try {
       for (const item of foods.filter(f => !f.saved)) {
-        await uploadFiles("/api/food-photos", { id: item.id, day, meal, note: item.note }, item.files);
+        await uploadFiles("/api/food-photos", { id: item.id, day, meal, note: item.note }, item.files, setNotice);
         edit(item.id, { saved: true });
       }
       onSaved();
@@ -178,7 +203,7 @@ export function RideEditor({ day, onSaved }: { day: string; onSaved: () => void 
     setBusy(true);
     setNotice("");
     try {
-      await uploadFiles("/api/rides", { day, id, text }, files);
+      await uploadFiles("/api/rides", { day, id, text }, files, setNotice);
       onSaved();
     } catch (e) { setNotice(e instanceof Error ? e.message : "上传失败，请重试"); }
     finally { setBusy(false); }
@@ -187,7 +212,7 @@ export function RideEditor({ day, onSaved }: { day: string; onSaved: () => void 
     <p className="eyebrow">{day}</p><h2>记录一次骑行</h2>
     <p className="quiet">上传这趟骑行的截图，或用文字记下距离、时长和感受。</p>
     <PhotoPicker files={files} disabled={busy} preparing={preparing} onPreparing={setPreparing} onChange={setFiles} />
-    <label className="field"><span>骑行记录</span><textarea rows={3} maxLength={3000}
+    <label className="field"><span>骑行记录</span><textarea rows={5}
       disabled={busy} value={text} onChange={e => setText(e.target.value)} placeholder="例如：下班骑了 18 公里，用时 55 分钟" /></label>
     {notice && <p className="notice" role="alert">{notice}</p>}
     <button className="primary" disabled={busy || preparing || (!text.trim() && !files.length)} onClick={upload}>{busy ? "正在上传…" : "保存骑行记录"}</button>

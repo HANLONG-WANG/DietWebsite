@@ -149,3 +149,29 @@ test("locked dates survive browser saves and imports while rides remain editable
   next.days[date].entries = template("cycle");
   assert.equal(changedLockedDay(state, next), date);
 });
+
+test("analysis compares prior ride dates and preserves incomplete nutrition", async () => {
+  const { dailyInputs } = await import("../lib/daily-report");
+  const { weekAnalysis } = await import("../lib/report-analysis");
+  const s = defaultState(), date = "2026-11-09";
+  for (const day of ["2026-11-02", date, "2026-11-10"]) {
+    const d = s.days[day] = makeDay(s, day);
+    d.rides = [{ id: crypto.randomUUID(), imageCount: 0, imageSet: crypto.randomUUID(), text: "通勤",
+      result: { distanceKm: 20, minutes: 60, activeKcal: 330, ascentM: null, description: "同路段" } }];
+    d.entries = [{ ...template("cycle")[0], protein: 20, fat: 10, carbs: 30 }];
+    d.complete = day !== "2026-11-10";
+  }
+  const daily = dailyInputs(s, date);
+  assert.deepEqual(daily.ridingHistory.map(d => d.date), ["2026-11-02"]);
+  assert.equal(daily.nutrition.energyPercent!.protein, 8000 / 290);
+  assert.equal(daily.fatEquivalentKg, daily.deficit! / 7700);
+  const hash = await dailyHash(s, date);
+  s.days["2026-11-02"].rides![0].result!.minutes = 65;
+  assert.notEqual(await dailyHash(s, date), hash);
+  s.days[date].entries[0].fat = null;
+  const w = weekAnalysis(s, date);
+  assert.equal(w.completeIntake.days, 1);
+  assert.deepEqual(w.completeIntake.nutrition.fat, { knownGrams: null, missing: 1 });
+  assert.equal(w.completeIntake.nutrition.energyPercent, null);
+  assert.equal(w.deficit, daily.deficit);
+});

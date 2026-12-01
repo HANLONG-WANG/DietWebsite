@@ -19,3 +19,12 @@ export const foodPhotos = sqliteTable("food_photos", {
   deleting: integer("deleting").notNull().default(0),
   completedAt: text("completed_at"),
 });
+
+// Each staged batch belongs to one upload and becomes visible with the final record.
+export const photoBatches = sqliteTable("photo_batches", {
+  id: text("id").primaryKey(), ownerId: text("owner_id").notNull(), jobId: text("job_id").notNull(),
+  kind: text("kind").notNull(), count: integer("count").notNull(), createdAt: text("created_at").notNull(),
+});
+export const rideTextChunks = sqliteTable("ride_text_chunks", {
+  id: text("id").primaryKey(), body: text("body").notNull(),
+});

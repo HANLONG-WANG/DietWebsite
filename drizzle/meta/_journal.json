@@ -29,6 +29,13 @@
       "when": 1796011207020,
       "tag": "0003_food_photo_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796090538162,
+      "tag": "0004_upload_batches_and_ride_text",
+      "breakpoints": true
     }
   ]
 }

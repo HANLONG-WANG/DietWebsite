@@ -59,9 +59,10 @@ export const rideResult = z.object({
 });
 const ride = z.object({
   deleting: z.boolean().optional(),
-  id: z.string().uuid(), text: z.string().max(3000), imageSet: z.string().uuid(),
-  imageCount: z.number().int().min(0).max(4), result: rideResult.nullable(),
-});
+  id: z.string().uuid(), text: z.string(), imageSet: z.string().uuid(),
+  imageCount: z.number().int().nonnegative(),
+  imageBatches: z.array(z.object({ set: z.string().uuid(), count: z.number().int().positive() })).optional(), result: rideResult.nullable(),
+}).refine(r => !r.imageBatches || r.imageBatches.reduce((n, b) => n + b.count, 0) === r.imageCount, "骑行截图数量不一致");
 const dailyReview = reviewSchema.omit({ week: true, kind: true }).extend({ day: date });
 export const dailyReviewRequest = dailyReview.omit({ generatedAt: true });
 export const stateSchema = z.object({

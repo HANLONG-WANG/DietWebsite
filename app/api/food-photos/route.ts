@@ -2,9 +2,10 @@ import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { serviceIdentity } from "../../../lib/service-identity";
-import { errorResponse, HttpError, load, save, sameOrigin } from "../../../lib/storage";
+import { errorResponse, HttpError, load, save, sameOrigin, writeJournal } from "../../../lib/storage";
 import { date, mealSchema, photoResult } from "../../../lib/validation";
-import { jpegBuffers, readImage, storeImages } from "../../../lib/uploaded-images";
+import { imageKeys, uploadedBatches } from "../../../lib/photo-batches";
+import { deleteImages, jpegBuffers, readImage, storeImages } from "../../../lib/uploaded-images";
 import { lockedDayMessage } from "../../../lib/day-lock";
 import { makeDay } from "../../../lib/model";
 import type { Meal } from "../../../lib/types";
@@ -60,22 +61,24 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const parsed = z.object({ id: z.string().uuid(), day: date, meal: mealSchema, note: z.string().trim().max(1000).optional() }).safeParse(Object.fromEntries(form));
     const files = form.getAll("photos");
-    if (!parsed.success || files.length < 1 || files.length > 4)
-      throw new HttpError(400, "请选择日期、餐次和 1 至 4 张照片");
+    if (!parsed.success || (!files.length && !form.has("batch")))
+      throw new HttpError(400, "请选择日期、餐次，并添加至少一张照片");
     const { id, day, meal } = parsed.data;
-    const buffers = await jpegBuffers(files);
     const { state } = await load(user.userId);
     const existing = await env.DB!.prepare("SELECT * FROM food_photos WHERE id=?").bind(id).first<Job>();
     if (existing) return json(describe(await findJob(id, user.userId)));
     if (state.days[day]?.complete) throw new HttpError(409, lockedDayMessage(day));
-    const keys = await storeImages(`food-photos/${crypto.randomUUID()}`, buffers);
+    const batches = await uploadedBatches(form, user.userId, id, "food-photos");
+    const keys = batches.length ? imageKeys("food-photos", batches) :
+      await storeImages(`food-photos/${crypto.randomUUID()}`, await jpegBuffers(files));
     // Recheck at insertion because the day may have been locked during upload.
-    const inserted = await env.DB!.prepare(`INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note)
+    const insert = env.DB!.prepare(`INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note)
       SELECT ?,?,?,?,?,?,? WHERE COALESCE((SELECT json_extract(payload, ?) FROM journal WHERE id='personal'),0)=0`)
       .bind(id, user.userId, day, meal, JSON.stringify(keys), new Date().toISOString(), parsed.data.note ?? null,
-        `$.days."${day}".complete`).run();
+        `$.days."${day}".complete`);
+    const [inserted] = await env.DB!.batch([insert, env.DB!.prepare("DELETE FROM photo_batches WHERE id IN (SELECT value FROM json_each(?)) AND changes()=1").bind(JSON.stringify(batches.map(b => b.set)))]);
     if (!inserted.meta.changes) {
-      await env.BUCKET!.delete(keys);
+      if (!batches.length) await deleteImages(keys);
       const retry = await env.DB!.prepare("SELECT id FROM food_photos WHERE id=?").bind(id).first();
       if (!retry) throw new HttpError(409, lockedDayMessage(day));
     }
@@ -107,14 +110,14 @@ export async function PUT(request: Request) {
     state.days[job.day] = day;
     // The queue transition and revision-checked journal write share one D1 transaction.
     const db = env.DB!;
-    const [claimed] = await db.batch([
+    const [claimed] = await writeJournal(state, payload => [
       db.prepare(`UPDATE food_photos SET completed_at=?, note=CASE WHEN note IS NULL THEN NULL ELSE ? END
         WHERE id=? AND completed_at IS NULL AND deleting=0
         AND COALESCE((SELECT revision FROM journal WHERE id='personal'),0)=?`).bind(now, body.data.items[0].note ?? job.note, job.id, revision),
       db.prepare(`INSERT INTO journal(id,owner_id,payload,revision,updated_at)
         SELECT 'personal',?,?,?,? WHERE changes()=1
         ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updated_at=excluded.updated_at`)
-        .bind(job.owner_id, JSON.stringify(state), revision + 1, now),
+        .bind(job.owner_id, payload, revision + 1, now),
     ]);
     const current = await findJob(job.id, owner);
     if (!claimed.meta.changes && !current.completed_at) throw new HttpError(409, "记录正在更新，请重试本组结果");
@@ -159,14 +162,14 @@ export async function DELETE(request: Request) {
       // Retain the object keys until R2 confirms removal. A retry can finish cleanup.
       const mark = db.prepare(`UPDATE food_photos SET deleting=1 WHERE id=? AND deleting=0
         AND COALESCE((SELECT revision FROM journal WHERE id='personal'),0)=?`).bind(job.id, revision);
-      const [marked] = await db.batch(changed ? [mark,
+      const [marked] = changed ? await writeJournal(state, payload => [mark,
         db.prepare("UPDATE journal SET payload=?, revision=revision+1, updated_at=? WHERE id='personal' AND changes()=1")
-          .bind(JSON.stringify(state), now),
-      ] : [mark]);
+          .bind(payload, now),
+      ]) : await db.batch([mark]);
       if (!marked.meta.changes) throw new HttpError(409, "食品记录刚刚更新，请重试删除");
     }
 
-    await env.BUCKET!.delete(JSON.parse(job.images));
+    await deleteImages(JSON.parse(job.images));
     await db.prepare("DELETE FROM food_photos WHERE id=? AND deleting=1").bind(job.id).run();
     return new Response(null, { status: 204 });
   } catch (e) { return errorResponse(e); }

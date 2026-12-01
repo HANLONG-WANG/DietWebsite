@@ -25,7 +25,6 @@ function stillJpeg(buffer: ArrayBuffer) {
 }
 
 export async function jpegBuffers(files: FormDataEntryValue[]) {
-  if (files.length > 4) throw new HttpError(400, "每项最多 4 张照片");
   const buffers: ArrayBuffer[] = [];
   for (const file of files) {
     if (typeof file === "string" || file.size > 3 * 1024 * 1024)
@@ -40,7 +39,7 @@ export async function storeImages(prefix: string, buffers: ArrayBuffer[]) {
     for (const [i, buffer] of buffers.entries())
       await env.BUCKET!.put(keys[i], buffer, { httpMetadata: { contentType: "image/jpeg" } });
   } catch (error) {
-    await env.BUCKET!.delete(keys);
+    await deleteImages(keys);
     throw error;
   }
   return keys;
@@ -51,4 +50,8 @@ export async function readImage(key: string | undefined) {
   return new Response(object.body, { headers: {
     "Cache-Control": "private, no-store", "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff",
   } });
+}
+
+export async function deleteImages(keys: string[]) {
+  for (let i = 0; i < keys.length; i += 500) await env.BUCKET!.delete(keys.slice(i, i + 500));
 }

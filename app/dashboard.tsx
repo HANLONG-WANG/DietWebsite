@@ -268,6 +268,14 @@ export default function Dashboard({ userId }: { userId: string }) {
   useEffect(() => {
     loadData();
   }, []);
+  function keepDraft(envelope: Envelope) {
+    try { localStorage.setItem(key, JSON.stringify(envelope)); }
+    catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "QuotaExceededError") throw error;
+      localStorage.removeItem(key);
+      setMessage("草稿超出浏览器本地容量，正在直接保存到网站。");
+    }
+  }
   function change(fn: (s: State) => State) {
     if (!latest.current) return;
     const next = {
@@ -281,7 +289,7 @@ export default function Dashboard({ userId }: { userId: string }) {
     }
     replace(next);
     dirty.current = true;
-    localStorage.setItem(key, JSON.stringify(next));
+    keepDraft(next);
     setStatus("pending");
     setQueue((q) => !q);
   }
@@ -302,7 +310,7 @@ export default function Dashboard({ userId }: { userId: string }) {
       replace({ state: latest.current!.state, revision: result.revision });
       dirty.current = changed;
       if (changed) {
-        localStorage.setItem(key, JSON.stringify(latest.current));
+        keepDraft(latest.current!);
         setQueue((q) => !q);
       } else {
         localStorage.removeItem(key);
@@ -747,10 +755,11 @@ export default function Dashboard({ userId }: { userId: string }) {
                     <div className="ride-heading"><strong>第 {i + 1} 次骑行</strong><span className="tag">{ride.deleting ? "待删除" : ride.result ? "已识别" : "待识别"}</span></div>
                     <button className="text-button" disabled={deletingRide || status !== "saved"}
                       onClick={() => void deleteRide(ride.id)}>{ride.deleting ? "重试删除骑行" : "删除这次骑行"}</button>
-                    {ride.text && <p>{ride.text}</p>}
+                    {ride.text.length > 500 ? <details><summary>查看骑行原文（{ride.text.length.toLocaleString()} 字符）</summary>
+                      <p>{ride.text}</p></details> : ride.text && <p>{ride.text}</p>}
                     {!ride.deleting && ride.imageCount > 0 && <div className="meal-photo-links">{Array.from({ length: ride.imageCount }, (_, j) => {
                       const src = `/api/rides?day=${date}&id=${ride.id}&image=${j}`;
-                      return <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`第 ${i + 1} 次骑行截图 ${j + 1}`} /></a>;
+                      return <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} loading="lazy" alt={`第 ${i + 1} 次骑行截图 ${j + 1}`} /></a>;
                     })}</div>}
                     {ride.result && <><p>{ride.result.description}</p><p className="quiet">{[
                       [ride.result.distanceKm, "km"], [ride.result.minutes, "分钟"], [ride.result.ascentM, "m 爬升"], [ride.result.activeKcal, "kcal 活动消耗"],

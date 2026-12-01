@@ -18,6 +18,7 @@ import {
   addDays,
   today,
 } from "../../../lib/model";
+import { weekAnalysis } from "../../../lib/report-analysis";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
@@ -30,6 +31,8 @@ export async function GET(request: Request) {
     return Response.json(
       {
         stats: weekStats(state, week),
+        analysis: weekAnalysis(state, week),
+        previousWeek: weekAnalysis(state, addDays(week, -7)),
         trend: trend(state, asOf),
         forecast: forecast(state, asOf),
         predictionComparison: weekPredictionComparison(state, week),

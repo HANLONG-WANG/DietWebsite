@@ -247,6 +247,7 @@ export function sourceJson(input: unknown) {
 export function sourceData(s: State, week: string) {
   const w = weekStats(s, week);
   return sourceJson({
+    analysisVersion: 2,
     days: w.days.sort((a, b) => a.date.localeCompare(b.date)),
     weights: s.weights.filter((x) => x.date <= w.end).sort((a,b) => a.date.localeCompare(b.date)),
     contextDays: Object.values(s.days).filter((d) => d.date >= addDays(week, -35) && d.date <= w.end).sort((a,b) => a.date.localeCompare(b.date)),

@@ -46,6 +46,7 @@ export type Ride = {
   text: string;
   imageSet: string;
   imageCount: number;
+  imageBatches?: { set: string; count: number }[];
   result: RideResult | null;
 };
 export type Day = {
