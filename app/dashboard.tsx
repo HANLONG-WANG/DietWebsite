@@ -15,6 +15,7 @@ import {
   NotebookPen,
   Settings,
   Plus,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ArrowUpRight,
@@ -687,85 +688,118 @@ export default function Dashboard({ userId }: { userId: string }) {
               {page === "history" && (
                 <HistoryStrip state={s} date={date} onSelect={setDate} />
               )}
-              <section className="mode-panel">
+              <section className="energy-card">
                 <div className="section-heading">
+                  <h2>今日能量账本</h2>
+                  <span className="tag">
+                    {d.complete
+                      ? "记录完成"
+                      : d.entries.length
+                        ? "部分记录"
+                        : "未记录"}
+                  </span>
+                </div>
+                <div
+                  className="energy-ring"
+                  style={
+                    {
+                      "--progress": `${Math.min(100, planTotal ? (sum.kcal / planTotal) * 100 : (sum.kcal / burn) * 100)}%`,
+                    } as React.CSSProperties
+                  }
+                >
                   <div>
-                    <span className="step">01</span>
-                    <h2>今天是什么日程？</h2>
+                    <span>已记录摄入</span>
+                    <strong>{round(sum.kcal).toLocaleString()}</strong>
+                    <small>kcal</small>
                   </div>
-                  <span className="quiet">选日程，带入推荐食谱</span>
                 </div>
-                <div className="mode-options">
-                  {Object.entries(MODES).map(([id, m]) => {
-                    const Icon = icons[id as Mode];
-                    return (
-                      <button
-                        key={id}
-                        disabled={d.complete}
-                        className={d.mode === id ? "mode active" : "mode"}
-                        onClick={() =>
-                          updateDay((day) => ({
-                            ...day,
-                            mode: id as Mode,
-                            activity: {
-                              cycling: null,
-                              workHours: null,
-                              extra: 0,
-                            },
-                          }))
-                        }
-                      >
-                        <Icon size={21} />
-                        <span>{m.name}</span>
-                        {d.mode === id && <Check size={14} />}
-                      </button>
-                    );
-                  })}
+                <div className="energy-legend">
+                  <i />
+                  实际摄入<span>／</span>
+                  {planTotal
+                    ? `食谱参考 ${round(planTotal)} kcal`
+                    : "暂无参考食谱"}
                 </div>
-                <div className="mode-footer">
-                  <span>{MODES[d.mode].description}</span>
-                  <button
-                    className="text-button"
-                    disabled={d.complete}
-                    onClick={() =>
-                      setModal(
-                        <ActivityEditor
-                          day={d}
-                          onSave={(activity) => {
-                            updateDay((day) => ({
-                              ...day,
-                              activity,
-                            }));
-                            close();
-                          }}
-                        />,
+                <div className="nutrients">
+                  {[
+                    ["蛋白质", sum.protein, "protein"],
+                    ["脂肪", sum.fat, "fat"],
+                    ["碳水", sum.carbs, "carbs"],
+                  ].map(([label, value, key]) => (
+                    <div key={String(key)}>
+                      <span>{label}</span>
+                      <strong>
+                        {!d.entries.length
+                          ? "—"
+                          : d.entries.every(
+                                (e) =>
+                                  e[key as "protein" | "fat" | "carbs"] ===
+                                  null,
+                              )
+                            ? "未知"
+                            : `${(value as number).toFixed(1)}`}
+                        <small>
+                          {d.entries.length &&
+                          d.entries.every(
+                            (e) =>
+                              e[key as "protein" | "fat" | "carbs"] ===
+                              null,
+                          )
+                            ? ""
+                            : " g"}
+                        </small>
+                      </strong>
+                      <i className={String(key)} />
+                    </div>
+                  ))}
+                </div>
+                {sum.unknown && (
+                  <p className="quiet">
+                    含未知营养值，以上为已知部分合计。
+                  </p>
+                )}
+                <div className="energy-lines">
+                  <div>
+                    <span>估计总消耗</span>
+                    <strong>
+                      {round(burn).toLocaleString()} <small>kcal</small>
+                    </strong>
+                  </div>
+                  <div>
+                    <span>{d.complete ? "当天估计缺口" : "暂计差额"}</span>
+                    <strong className="green">
+                      {d.entries.length || d.complete
+                        ? round(burn - sum.kcal).toLocaleString()
+                        : "—"}{" "}
+                      <small>kcal</small>
+                    </strong>
+                  </div>
+                </div>
+                <p className="energy-note">
+                  {d.complete
+                    ? "消耗为估计值；缺口越大并不代表越好。"
+                    : "还没记完的一天，不用急着判断缺口。"}
+                </p>
+                <button
+                  className={
+                    d.complete ? "complete-button done" : "complete-button"
+                  }
+                  disabled={changingCompletion || deletingPhoto || status === "saving" || status === "error"}
+                  onClick={() => {
+                    if (
+                      !d.complete && !d.entries.length && !photos.jobs.some(job => job.status === "pending") &&
+                      !confirm(
+                        "当天还没有已入账的食物，仍标记为记全吗？",
                       )
-                    }
-                  >
-                    <SlidersHorizontal size={14} />
-                    调整实际活动
-                  </button>
-                </div>
-                <div className="ride-block">
-                  <div className="ride-heading"><h3><Bike size={18} /> 骑行记录</h3>
-                    <button className="text-button" disabled={status !== "saved"} onClick={() => setModal(
-                      <RideEditor day={date} onSaved={() => { photos.reload(); close(); }} />
-                    )}><Plus size={15} /> 记录骑行</button></div>
-                  {(d.rides ?? []).map((ride, i) => <div className="ride-row" key={ride.id}>
-                    <div className="ride-heading"><strong>第 {i + 1} 次骑行</strong><span className="tag">{ride.deleting ? "待删除" : ride.result ? "已识别" : "待识别"}</span></div>
-                    <button className="text-button" disabled={deletingRide || status !== "saved"}
-                      onClick={() => void deleteRide(ride.id)}>{ride.deleting ? "重试删除骑行" : "删除这次骑行"}</button>
-                    {ride.text.length > 500 ? <details><summary>查看骑行原文（{ride.text.length.toLocaleString()} 字符）</summary>
-                      <p>{ride.text}</p></details> : ride.text && <p>{ride.text}</p>}
-                    {!ride.deleting && ride.imageCount > 0 && <div className="meal-photo-links">{Array.from({ length: ride.imageCount }, (_, j) => {
-                      const src = `/api/rides?day=${date}&id=${ride.id}&image=${j}`;
-                      return <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} loading="lazy" alt={`第 ${i + 1} 次骑行截图 ${j + 1}`} /></a>;
-                    })}</div>}
-                    {ride.result && <><p>{ride.result.description}</p><p className="quiet">{[
-                      [ride.result.distanceKm, "km"], [ride.result.minutes, "分钟"], [ride.result.ascentM, "m 爬升"], [ride.result.activeKcal, "kcal 活动消耗"],
-                    ].filter(([value]) => value != null).map(pair => pair.join(" ")).join(" · ")}</p></>}
-                  </div>)}
-                </div>
+                    )
+                      return;
+                    void setDayComplete(!d.complete);
+                  }}
+                >
+                  <CheckCheck size={17} />
+                  {d.complete ? "已记全 · 点击重新编辑" : "今天记全了"}
+                </button>
+                {d.complete && <p className="quiet">当天记录已锁定。仍可记录骑行，AI 识别和报告会继续更新。</p>}
               </section>
               <div className="daily-grid">
                 <div className="food-column">
@@ -1066,118 +1100,81 @@ export default function Dashboard({ userId }: { userId: string }) {
                   </section>
                 </div>
                 <aside className="summary-column">
-                  <section className="energy-card">
-                    <div className="section-heading">
-                      <h2>今日能量账本</h2>
-                      <span className="tag">
-                        {d.complete
-                          ? "记录完成"
-                          : d.entries.length
-                            ? "部分记录"
-                            : "未记录"}
-                      </span>
-                    </div>
-                    <div
-                      className="energy-ring"
-                      style={
-                        {
-                          "--progress": `${Math.min(100, planTotal ? (sum.kcal / planTotal) * 100 : (sum.kcal / burn) * 100)}%`,
-                        } as React.CSSProperties
-                      }
-                    >
-                      <div>
-                        <span>已记录摄入</span>
-                        <strong>{round(sum.kcal).toLocaleString()}</strong>
-                        <small>kcal</small>
+                  <section className="mode-panel" key={`${page}-${date}`}>
+                    <details className="schedule-details">
+                      <summary>
+                        <h2 className="disclosure-heading">
+                          <span className="step">01</span>
+                          今天是什么日程？
+                          <span className="tag">{MODES[d.mode].name}</span>
+                          <ChevronDown size={15} className="disclosure-chevron" />
+                        </h2>
+                      </summary>
+                      <div className="mode-options">
+                        {Object.entries(MODES).map(([id, m]) => {
+                          const Icon = icons[id as Mode];
+                          return (
+                            <button
+                              key={id}
+                              disabled={d.complete}
+                              className={d.mode === id ? "mode active" : "mode"}
+                              onClick={() =>
+                                updateDay((day) => ({
+                                  ...day,
+                                  mode: id as Mode,
+                                  activity: {
+                                    cycling: null,
+                                    workHours: null,
+                                    extra: 0,
+                                  },
+                                }))
+                              }
+                            >
+                              <Icon size={21} />
+                              <span>{m.name}</span>
+                              {d.mode === id && <Check size={14} />}
+                            </button>
+                          );
+                        })}
                       </div>
-                    </div>
-                    <div className="energy-legend">
-                      <i />
-                      实际摄入<span>／</span>
-                      {planTotal
-                        ? `食谱参考 ${round(planTotal)} kcal`
-                        : "暂无参考食谱"}
-                    </div>
-                    <div className="nutrients">
-                      {[
-                        ["蛋白质", sum.protein, "protein"],
-                        ["脂肪", sum.fat, "fat"],
-                        ["碳水", sum.carbs, "carbs"],
-                      ].map(([label, value, key]) => (
-                        <div key={String(key)}>
-                          <span>{label}</span>
-                          <strong>
-                            {!d.entries.length
-                              ? "—"
-                              : d.entries.every(
-                                    (e) =>
-                                      e[key as "protein" | "fat" | "carbs"] ===
-                                      null,
-                                  )
-                                ? "未知"
-                                : `${(value as number).toFixed(1)}`}
-                            <small>
-                              {d.entries.length &&
-                              d.entries.every(
-                                (e) =>
-                                  e[key as "protein" | "fat" | "carbs"] ===
-                                  null,
-                              )
-                                ? ""
-                                : " g"}
-                            </small>
-                          </strong>
-                          <i className={String(key)} />
-                        </div>
-                      ))}
-                    </div>
-                    {sum.unknown && (
-                      <p className="quiet">
-                        含未知营养值，以上为已知部分合计。
-                      </p>
-                    )}
-                    <div className="energy-lines">
-                      <div>
-                        <span>估计总消耗</span>
-                        <strong>
-                          {round(burn).toLocaleString()} <small>kcal</small>
-                        </strong>
+                      <div className="mode-footer">
+                        <span>{MODES[d.mode].description}</span>
+                        <button
+                          className="text-button"
+                          disabled={d.complete}
+                          onClick={() =>
+                            setModal(
+                              <ActivityEditor
+                                day={d}
+                                onSave={(activity) => {
+                                  updateDay((day) => ({
+                                    ...day,
+                                    activity,
+                                  }));
+                                  close();
+                                }}
+                              />,
+                            )
+                          }
+                        >
+                          <SlidersHorizontal size={14} />
+                          调整实际活动
+                        </button>
                       </div>
-                      <div>
-                        <span>{d.complete ? "当天估计缺口" : "暂计差额"}</span>
-                        <strong className="green">
-                          {d.entries.length || d.complete
-                            ? round(burn - sum.kcal).toLocaleString()
-                            : "—"}{" "}
-                          <small>kcal</small>
-                        </strong>
-                      </div>
-                    </div>
-                    <p className="energy-note">
-                      {d.complete
-                        ? "消耗为估计值；缺口越大并不代表越好。"
-                        : "还没记完的一天，不用急着判断缺口。"}
-                    </p>
-                    <button
-                      className={
-                        d.complete ? "complete-button done" : "complete-button"
-                      }
-                      disabled={changingCompletion || deletingPhoto || status === "saving" || status === "error"}
-                      onClick={() => {
-                        if (
-                          !d.complete && !d.entries.length && !photos.jobs.some(job => job.status === "pending") &&
-                          !confirm(
-                            "当天还没有已入账的食物，仍标记为记全吗？",
-                          )
-                        )
-                          return;
-                        void setDayComplete(!d.complete);
-                      }}
-                    >
-                      <CheckCheck size={17} />
-                      {d.complete ? "已记全 · 点击重新编辑" : "今天记全了"}
-                    </button>
-                    {d.complete && <p className="quiet">当天记录已锁定。仍可记录骑行，AI 识别和报告会继续更新。</p>}
+                    </details>
+                    <RideRecords
+                      day={d}
+                      canAdd={status === "saved"}
+                      canDelete={!deletingRide && status === "saved"}
+                      onDelete={deleteRide}
+                      onAdd={(expand) => setModal(
+                        <RideEditor day={date} onSaved={() => {
+                          expand();
+                          photos.reload();
+                          close();
+                        }} />,
+                      )}
+                    />
                   </section>
                   <section className="weight-card">
                     <div className="section-heading">
@@ -1355,6 +1352,50 @@ export default function Dashboard({ userId }: { userId: string }) {
     </div>
   );
 }
+function RideRecords({ day, canAdd, canDelete, onAdd, onDelete }: {
+  day: Day;
+  canAdd: boolean;
+  canDelete: boolean;
+  onAdd: (expand: () => void) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rides = day.rides ?? [];
+  return (
+    <section className="ride-block">
+      <div className="ride-heading">
+        <h3>
+          <button className="disclosure-heading" aria-expanded={open} aria-controls="ride-records"
+            onClick={() => setOpen(!open)}>
+            <Bike size={18} /> 骑行记录
+            <ChevronDown size={15} className="disclosure-chevron" />
+          </button>
+        </h3>
+        <button className="text-button" disabled={!canAdd} onClick={() => onAdd(() => setOpen(true))}>
+          <Plus size={15} /> 记录骑行
+        </button>
+      </div>
+      <div id="ride-records" hidden={!open}>
+        {rides.length === 0 && <p className="quiet">当天还没有骑行记录。</p>}
+        {rides.map((ride, i) => <div className="ride-row" key={ride.id}>
+          <div className="ride-heading"><strong>第 {i + 1} 次骑行</strong><span className="tag">{ride.deleting ? "待删除" : ride.result ? "已识别" : "待识别"}</span></div>
+          <button className="text-button" disabled={!canDelete}
+            onClick={() => void onDelete(ride.id)}>{ride.deleting ? "重试删除骑行" : "删除这次骑行"}</button>
+          {ride.text.length > 500 ? <details><summary>查看骑行原文（{ride.text.length.toLocaleString()} 字符）</summary>
+            <p>{ride.text}</p></details> : ride.text && <p>{ride.text}</p>}
+          {!ride.deleting && ride.imageCount > 0 && <div className="meal-photo-links">{Array.from({ length: ride.imageCount }, (_, j) => {
+            const src = `/api/rides?day=${day.date}&id=${ride.id}&image=${j}`;
+            return <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} loading="lazy" alt={`第 ${i + 1} 次骑行截图 ${j + 1}`} /></a>;
+          })}</div>}
+          {ride.result && <><p>{ride.result.description}</p><p className="quiet">{[
+            [ride.result.distanceKm, "km"], [ride.result.minutes, "分钟"], [ride.result.ascentM, "m 爬升"], [ride.result.activeKcal, "kcal 活动消耗"],
+          ].filter(([value]) => value != null).map(pair => pair.join(" ")).join(" · ")}</p></>}
+        </div>)}
+      </div>
+    </section>
+  );
+}
+
 function FoodEditor({
   foods,
   meal,
