@@ -70,7 +70,6 @@ import type {
   DailyReview,
 } from "../lib/types";
 import {
-  FOODS,
   MODES,
   MEALS,
   defaultState,
@@ -465,7 +464,7 @@ export default function Dashboard({ userId }: { userId: string }) {
     }
     setModal(
       <FoodEditor
-        foods={[...s.foods, ...FOODS]}
+        foods={s.foods}
         meal={meal}
         entry={entry}
         onClose={close}
@@ -1463,6 +1462,9 @@ function FoodEditor({
             />
           </div>
           <div className="library-list">
+            {!foods.length && !entry && (
+              <p className="quiet">食物库还是空的。在「手动热量」中添加食物时，勾选「另存为常用食品」即可保存。</p>
+            )}
             {foods
               .filter((f) => f.name.toLowerCase().includes(query.toLowerCase()))
               .map((f) => (

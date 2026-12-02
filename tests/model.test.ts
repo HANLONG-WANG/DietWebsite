@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultState, template, scaleFood, FOODS } from "../lib/data";
+import { defaultState, template, scaleFood } from "../lib/data";
 import {
   totals,
   makeDay,
@@ -28,7 +28,7 @@ test("all PDF templates match published energy totals including both lunches", (
     assert.equal(totals(template(mode, branch)).kcal, kcal);
 });
 test("unknown macros remain unknown and scaled servings preserve them", () => {
-  const f = { ...FOODS[0], protein: null };
+  const f = { ...template("cycle")[0], quantity: 1, kcal: 80, protein: null };
   assert.equal(scaleFood(f, 2).protein, null);
   assert.equal(scaleFood(f, 2).kcal, 160);
   assert.equal(totals([{ ...f, meal: "lunch" }]).unknown, true);

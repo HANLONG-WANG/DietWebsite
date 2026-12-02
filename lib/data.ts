@@ -23,7 +23,7 @@ function food(
     source: "PDF 修订版 · 2026.10.19",
   };
 }
-export const FOODS: Food[] = [
+const templateFoods: Food[] = [
   food("egg", "鸡蛋", 1, "颗", 80, 6.8, 5.5, 0.2, "不含煎油；按颗记录"),
   food("soy", "大豆蛋白粉", 25, "g", 105, 21, 0.8, 2.5, "干粉重量"),
   food("toast", "朝の輝き 吐司", 1, "片", 149, 5.3, 2, 27.5),
@@ -119,9 +119,7 @@ export const FOODS: Food[] = [
     "豆腐 150 g＋金针菇 100 g；组合估值",
   ),
   food("coffee", "无糖黑咖啡", 1, "杯", 0, 0, 0, 0),
-  food("oil", "烹饪油", 5, "g", 45, 0, 5, 0, "通用估值；以包装为准"),
 ];
-FOODS.find((f) => f.id === "oil")!.source = "通用估算 · 9 kcal/g（以包装为准）";
 
 export const MODES: Record<
   Mode,
@@ -282,7 +280,7 @@ export function template(
       ["dinner", "egg"],
     );
   return rows.map(([meal, id, q], i) => {
-    const f = FOODS.find((x) => x.id === id)!;
+    const f = templateFoods.find((x) => x.id === id)!;
     const v = q ? scaleFood(f, q) : f;
     // Preserve the PDF's row-level rounding for these specific servings.
     if (mode === "double" && meal === "dinner" && id === "basa")
