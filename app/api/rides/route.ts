@@ -45,18 +45,27 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     sameOrigin(request);
-    const user = await getChatGPTUser();
-    if (!user) throw new HttpError(401, "请先登录再上传");
-    const form = await request.formData();
-    const input = identity.extend({ text: z.string() }).safeParse(Object.fromEntries(form));
+    const owner = await serviceIdentity();
+    const isJson = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json";
+    if (!isJson && !owner) throw new HttpError(401, "服务调用请使用 JSON 提交骑行原文");
+    const form = isJson ? null : await request.formData();
+    const fields = identity.extend({ text: z.string() });
+    const input = form
+      ? fields.safeParse(Object.fromEntries(form))
+      : fields.strict().safeParse(await request.json().catch(() => null));
     if (!input.success) throw new HttpError(400, "骑行资料格式不正确");
     const { day, id, text } = input.data;
-    const { state, revision } = await load(user.userId);
+    if (isJson && !text.trim()) throw new HttpError(400, "请提供骑行原文");
+    const { state, revision } = await load(owner);
     const d = state.days[day] ?? makeDay(state, day);
     const existing = d.rides?.find(r => r.id === id);
-    if (existing) return json(describe(day, existing));
-    const batches = await uploadedBatches(form, user.userId, id, "rides");
-    const buffers = await jpegBuffers(form.getAll("photos"));
+    if (existing) {
+      if (isJson && (existing.deleting || existing.text !== text))
+        throw new HttpError(409, "该编号已用于其他原文或记录正在删除");
+      return json(describe(day, existing));
+    }
+    const batches = form && owner ? await uploadedBatches(form, owner, id, "rides") : [];
+    const buffers = form ? await jpegBuffers(form.getAll("photos")) : [];
     if (!batches.length && !buffers.length && !text.trim()) throw new HttpError(400, "请添加截图或文字");
     const ride: Ride = { id, text, imageSet: crypto.randomUUID(),
       imageCount: batches.reduce((sum, b) => sum + b.count, buffers.length),
@@ -65,7 +74,7 @@ export async function POST(request: Request) {
     (d.rides ??= []).push(ride);
     d.updatedAt = new Date().toISOString();
     state.days[day] = d;
-    try { await save(user.userId, state, revision, undefined, batches.map(b => b.set)); }
+    try { await save(owner, state, revision, undefined, batches.map(b => b.set)); }
     catch (e) {
       if (e instanceof HttpError && e.status === 409 && keys.length) await deleteImages(keys);
       throw e;
