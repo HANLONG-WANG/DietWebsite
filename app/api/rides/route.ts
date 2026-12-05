@@ -1,3 +1,4 @@
+import { describe, getRide, listRides, completeRide, rideImage } from "../../../lib/ride-recognition";
 import { z } from "zod";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { serviceIdentity } from "../../../lib/service-identity";
@@ -6,7 +7,7 @@ import { makeDay } from "../../../lib/model";
 import type { Ride } from "../../../lib/types";
 import { date, rideResult } from "../../../lib/validation";
 import { imageKeys, uploadedBatches } from "../../../lib/photo-batches";
-import { deleteImages, jpegBuffers, readImage, storeImages } from "../../../lib/uploaded-images";
+import { deleteImages, jpegBuffers, storeImages } from "../../../lib/uploaded-images";
 
 export const dynamic = "force-dynamic";
 const json = (value: unknown) => Response.json(value, { headers: { "Cache-Control": "private, no-store" } });
@@ -14,32 +15,18 @@ const identity = z.object({ day: date, id: z.string().uuid() });
 function rideKeys(ride: Ride) {
   return imageKeys("rides", ride.imageBatches ?? [{ set: ride.imageSet, count: ride.imageCount }]);
 }
-function describe(day: string, ride: Ride) {
-  return { day, id: ride.id, text: ride.text, result: ride.result, status: ride.result ? "done" : "pending",
-    images: Array.from({ length: ride.imageCount }, (_, i) => `/api/rides?day=${day}&id=${ride.id}&image=${i}`) };
-}
-
 export async function GET(request: Request) {
   try {
-    const { state } = await load(await serviceIdentity());
+    const owner = await serviceIdentity();
     const params = new URL(request.url).searchParams;
     const day = params.get("day"), id = params.get("id");
     if (day !== null && !date.safeParse(day).success) throw new HttpError(400, "日期无效");
-    if (id) {
-      const ride = day && state.days[day]?.rides?.find(r => r.id === id);
-      if (!ride || ride.deleting || !day) throw new HttpError(404, "未找到骑行记录");
-      const index = params.get("image");
-      if (index === null) return json(describe(day, ride));
-      if (!/^\d+$/.test(index) || Number(index) >= ride.imageCount) throw new HttpError(404, "未找到截图");
-      let offset = Number(index);
-      for (const batch of ride.imageBatches ?? [{ set: ride.imageSet, count: ride.imageCount }]) {
-        if (offset < batch.count) return await readImage(`rides/${batch.set}/${offset}.jpg`);
-        offset -= batch.count;
-      }
-      throw new HttpError(404, "未找到截图");
-    }
-    const days = day ? [state.days[day]].filter(Boolean) : Object.values(state.days);
-    return json({ jobs: days.flatMap(d => (d.rides ?? []).filter(r => !r.deleting && (day || !r.result)).map(r => describe(d.date, r))) });
+    if (!id) return json(await listRides(owner, day));
+    const ride = await getRide(owner, day, id);
+    const index = params.get("image");
+    if (index === null) return json(describe(day!, ride));
+    if (!/^\d+$/.test(index)) throw new HttpError(404, "未找到截图");
+    return await rideImage(ride, Number(index));
   } catch (e) { return errorResponse(e); }
 }
 export async function POST(request: Request) {
@@ -88,16 +75,8 @@ export async function PUT(request: Request) {
     const owner = await serviceIdentity();
     const body = identity.extend({ result: rideResult }).safeParse(await request.json());
     if (!body.success) throw new HttpError(400, "请按协议填写骑行指标和摘要");
-    const { state, revision } = await load(owner);
     const { day, id, result } = body.data;
-    const ride = state.days[day]?.rides?.find(r => r.id === id);
-    if (!ride || ride.deleting) throw new HttpError(404, "未找到骑行记录");
-    if (!ride.result) {
-      ride.result = result;
-      state.days[day].updatedAt = new Date().toISOString();
-      await save(owner, state, revision);
-    }
-    return json(describe(day, ride));
+    return json(await completeRide(owner, day, id, result));
   } catch (e) { return errorResponse(e); }
 }
 

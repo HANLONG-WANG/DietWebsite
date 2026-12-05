@@ -1,7 +1,10 @@
 import { Buffer } from "node:buffer";
 import { z } from "zod";
 import { completeFood, describe, findJob, pendingFood } from "../../lib/food-recognition";
-import { photoResult } from "../../lib/validation";
+import { taskProtocol } from "../../lib/task-protocol";
+import { dailyReports, weeklyReports, saveDailyReport, saveWeeklyReport } from "../../lib/review-service";
+import { listRides, getRide, describe as describeRide, rideImage, completeRide } from "../../lib/ride-recognition";
+import { dailyReviewRequest, date, photoResult, rideResult } from "../../lib/validation";
 import { readImage } from "../../lib/uploaded-images";
 import { CallbackError, changeSubscription, eventDefinition } from "../../lib/recognition-events";
 import { HttpError, sameOrigin } from "../../lib/storage";
@@ -13,7 +16,28 @@ const string = { type: "string" };
 function object(properties: Record<string, unknown>, required = Object.keys(properties)) {
   return { type: "object", properties, required, additionalProperties: false };
 }
+const dayField = { type: "string", format: "date" };
+const reviewFields = {
+  id: uuid, sourceHash: string, title: { type: "string", minLength: 1, maxLength: 200 },
+  sections: { type: "array", minItems: 1, maxItems: 10, items: object({
+    title: { type: "string", minLength: 1, maxLength: 100 },
+    text: { type: "string", minLength: 1, maxLength: 10000 },
+  }) },
+};
+const weeklyInput = dailyReviewRequest.omit({ day: true }).extend({ week: date });
 const tools = [
+  { name: "get_task_protocol", description: "读取本次定时任务的完整执行协议。daily 为食品、骑行和日报，weekly 为每周复盘。", inputSchema: object({ task: { type: "string", enum: ["daily", "weekly"] } }) },
+  { name: "list_rides", description: "省略 day 列出所有待识别骑行。指定 day 列出该日全部骑行。", inputSchema: object({ day: dayField }, []) },
+  { name: "get_ride", description: "按原日期、编号读取完整骑行原文、识别状态、指标和截图数量。", inputSchema: object({ day: dayField, id: uuid }) },
+  { name: "read_ride_image", description: "读取骑行的一张原始截图，index 从 0 开始。", inputSchema: object({ day: dayField, id: uuid, index: { type: "integer", minimum: 0 } }) },
+  { name: "complete_ride_recognition", description: "按原日期和编号保存骑行指标及摘要，未知指标填 null。", inputSchema: object({
+    day: dayField, id: uuid, result: object({ distanceKm: nutrient, minutes: nutrient, ascentM: nutrient, activeKcal: nutrient, description: { type: "string", minLength: 1, maxLength: 1000 } }),
+  }) },
+  { name: "list_daily_review_jobs", description: "列出需要生成或更新日报的日期，以及是否仍需等待识别。", inputSchema: object({}) },
+  { name: "get_daily_review", description: "读取当日分析资料、可比骑行、来源指纹和该日历史报告。", inputSchema: object({ day: dayField }) },
+  { name: "save_daily_review", description: "按已读来源指纹保存中文日报。重试沿用原 id。", inputSchema: object({ day: dayField, ...reviewFields }) },
+  { name: "get_weekly_review", description: "读取该周和前一周的对照资料、体重趋势、来源指纹及该周历史报告。week 使用周一日期。", inputSchema: object({ week: dayField }) },
+  { name: "save_weekly_review", description: "保存指定周一开始的一周 AI 周报，重试沿用原 id。", inputSchema: object({ week: dayField, ...reviewFields }) },
   { name: "list_pending_food", description: "分页读取本人所有日期的待识别食品，用 next 作为 after 继续，直到 next 为空。", inputSchema: object({ after: uuid }, []) },
   { name: "get_food_photo_job", description: "读取任务状态、原日期、餐次、备注、分组及照片数量。", inputSchema: object({ id: uuid }) },
   { name: "read_food_image", description: "读取一张原始食品照片，index 从 0 开始。识别前查看同组所有照片。", inputSchema: object({ id: uuid, index: { type: "integer", minimum: 0 } }) },
@@ -32,7 +56,36 @@ function metadata(job: ReturnType<typeof describe>) {
 }
 function textResult(value: unknown) { return { content: [{ type: "text", text: JSON.stringify(value) }] }; }
 
+async function imageResult(image: Response) {
+  return { content: [{ type: "image", mimeType: "image/jpeg", data: Buffer.from(await image.arrayBuffer()).toString("base64") }] };
+}
+function rideMetadata({ images, ...record }: ReturnType<typeof describeRide>) {
+  return { ...record, imageCount: images.length };
+}
+
 async function callTool(owner: string, name: string, args: Record<string, unknown>) {
+  switch (name) {
+    case "get_task_protocol":
+      return { content: [{ type: "text", text: taskProtocol(z.enum(["daily", "weekly"]).parse(args.task)) }] };
+    case "list_rides": {
+      const { jobs } = await listRides(owner, date.optional().parse(args.day) ?? null);
+      return textResult({ jobs: jobs.map(rideMetadata) });
+    }
+    case "get_ride":
+    case "read_ride_image": {
+      const day = date.parse(args.day);
+      const ride = await getRide(owner, day, z.string().uuid().parse(args.id));
+      if (name === "get_ride") return textResult(rideMetadata(describeRide(day, ride)));
+      return imageResult(await rideImage(ride, z.number().int().nonnegative().parse(args.index)));
+    }
+    case "complete_ride_recognition":
+      return textResult(rideMetadata(await completeRide(owner, date.parse(args.day), z.string().uuid().parse(args.id), rideResult.parse(args.result))));
+    case "list_daily_review_jobs": return textResult(await dailyReports(owner, null));
+    case "get_daily_review": return textResult(await dailyReports(owner, date.parse(args.day)));
+    case "save_daily_review": return textResult(await saveDailyReport(owner, dailyReviewRequest.parse(args)));
+    case "get_weekly_review": return textResult(await weeklyReports(owner, date.parse(args.week)));
+    case "save_weekly_review": return textResult(await saveWeeklyReport(owner, weeklyInput.parse(args)));
+  }
   if (name === "list_pending_food") {
     const after = z.string().uuid().optional().parse(args.after);
     const { jobs, next } = await pendingFood(owner, after);
@@ -44,7 +97,7 @@ async function callTool(owner: string, name: string, args: Record<string, unknow
   if (name === "get_food_photo_job") return textResult(metadata(describe(job)));
   const index = z.number().int().nonnegative().parse(args.index);
   const image = await readImage(JSON.parse(job.images)[index]);
-  return { content: [{ type: "image", mimeType: "image/jpeg", data: Buffer.from(await image.arrayBuffer()).toString("base64") }] };
+  return imageResult(image);
 }
 
 export async function POST(request: Request) {
@@ -70,7 +123,7 @@ export async function POST(request: Request) {
     const call = z.object({ name: z.string(), arguments: z.record(z.unknown()).default({}) }).parse(params);
     try { return ok(await callTool(owner, call.name, call.arguments)); }
     catch (e) {
-      return ok({ isError: true, content: [{ type: "text", text: e instanceof HttpError || e instanceof z.ZodError ? e.message : "食品队列操作失败" }] });
+      return ok({ isError: true, content: [{ type: "text", text: e instanceof HttpError ? `${e.status} · ${e.message}` : e instanceof z.ZodError ? e.message : "站点工具执行失败" }] });
     }
   } catch (e) {
     if (e instanceof CallbackError) return error(-32015, e.message, { reason: e.reason });
