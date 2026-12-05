@@ -224,6 +224,7 @@ export default function Dashboard({ userId }: { userId: string }) {
     [date, setDate] = useState(today()),
     [status, setStatus] = useState("loading"),
     [message, setMessage] = useState(""),
+    [sendingRecognition, setSendingRecognition] = useState(false),
     [modal, setModal] = useState<ReactNode>(null),
     [queue, setQueue] = useState(false),
     [changingCompletion, setChangingCompletion] = useState(false),
@@ -808,6 +809,16 @@ export default function Dashboard({ userId }: { userId: string }) {
                       <h2>今天吃了什么</h2>
                       <span className="tag">{d.entries.length} 项记录</span>
                     </div>
+                    <button className="text-button" disabled={sendingRecognition} onClick={async () => {
+                      setSendingRecognition(true);
+                      try {
+                        const response = await fetch("/api/recognition-request", { method: "POST" });
+                        const result = await response.json() as { message: string; error?: string };
+                        if (!response.ok) throw Error(result.error || "识别请求发送失败");
+                        setMessage(result.message);
+                      } catch (e) { setMessage(e instanceof Error ? e.message : "识别请求发送失败"); }
+                      finally { setSendingRecognition(false); }
+                    }}>{sendingRecognition ? "发送中…" : "立刻识别"}</button>
                     <button
                       className="text-button"
                       disabled={d.complete}

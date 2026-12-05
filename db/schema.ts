@@ -28,3 +28,14 @@ export const photoBatches = sqliteTable("photo_batches", {
 export const rideTextChunks = sqliteTable("ride_text_chunks", {
   id: text("id").primaryKey(), body: text("body").notNull(),
 });
+
+export const recognitionSubscriptions = sqliteTable("recognition_subscriptions", {
+  id: text("id").primaryKey(),
+  ownerId: text("owner_id").notNull(),
+  url: text("url").notNull(),
+  secret: text("secret").notNull(),
+  previousSecret: text("previous_secret"),
+  rotationUntil: integer("rotation_until"),
+  verifiedAt: integer("verified_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+});
