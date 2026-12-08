@@ -1,7 +1,7 @@
 "use client";
 import { useDialogs } from "@/components/ui-kit/dialogs";
 import { dayLabel } from "./display";
-import { CheckCheck } from "lucide-react";
+import { CheckCheck, Pencil } from "lucide-react";
 import { dayPlan } from "@/lib/energy-plan";
 import { DatePlanEditor } from "@/components/editors/deficit-plan";
 import { round, today, usableDay } from "@/lib/model";
@@ -32,7 +32,17 @@ export function EnergyCard({
   const plan = dayPlan(s, d, burn),
     reference = plan.intake;
   const final = usableDay(s, d);
-  const remaining = reference === null ? null : round(reference - sum.kcal);
+  const comparison = plan.source === "historical" ? "当时参考" : "计划";
+  const remaining =
+    reference !== null && reference > 0 && plan.deficit !== null
+      ? round(reference - sum.kcal)
+      : null;
+  const differenceLabel =
+    remaining !== null && remaining < 0
+      ? `比${comparison}多`
+      : final
+        ? `比${comparison}少`
+        : `距${comparison}还差`;
   const ratio = reference !== null && reference > 0 ? sum.kcal / reference : 0;
   return (
     <section className="energy-card">
@@ -58,19 +68,36 @@ export function EnergyCard({
             <small>kcal</small>
           </div>
         </div>
-      </div>
-      <div className="energy-legend">
-        {reference === null
-          ? "尚未设置计划"
-          : reference <= 0
-            ? "计划缺口已达到或超过估计消耗"
-            : (plan.source === "historical-burn"
-                ? "当时对照总消耗 "
-                : plan.source === "historical"
-                  ? "当时参考摄入 "
-                  : "计划摄入 ") +
-              round(reference).toLocaleString() +
-              " kcal"}
+        <div className="energy-caption">
+          {remaining !== null && (
+            <div className="intake-difference">
+              {remaining === 0 ? (
+                `与${comparison}持平`
+              ) : (
+                <>
+                  {differenceLabel}{" "}
+                  <span>{Math.abs(remaining).toLocaleString()} kcal</span>
+                </>
+              )}
+            </div>
+          )}
+          <small>
+            {reference === null ? (
+              "尚未设置计划"
+            ) : reference <= 0 ? (
+              "计划缺口已达到或超过估计消耗"
+            ) : (
+              <>
+                {plan.source === "historical-burn"
+                  ? "当时对照总消耗"
+                  : plan.source === "historical"
+                    ? "当时参考摄入"
+                    : "计划摄入"}{" "}
+                <span>{round(reference).toLocaleString()} kcal</span>
+              </>
+            )}
+          </small>
+        </div>
       </div>
       <div className="nutrients">
         {[
@@ -112,48 +139,44 @@ export function EnergyCard({
           </strong>
         </div>
         <div>
-          <span>{final ? "当天估计缺口" : "计划缺口"}</span>
+          <span className="goal-label">
+            {plan.source === "historical" ? "当时参考缺口" : "计划缺口"}
+            {d.date === today() && (
+              <button
+                type="button"
+                className="edit-day-goal"
+                aria-label="仅调整这一天的计划缺口"
+                title="仅调整这一天的计划缺口"
+                onClick={() =>
+                  setModal(
+                    <div className="modal-body">
+                      <h2>仅调整这一天</h2>
+                      <DatePlanEditor
+                        state={s}
+                        save={change}
+                        date={d.date}
+                        close={close}
+                      />
+                    </div>,
+                  )
+                }
+              >
+                <Pencil size={15} aria-hidden="true" />
+              </button>
+            )}
+          </span>
           <strong className="green">
-            {final
-              ? round(burn - sum.kcal).toLocaleString()
-              : plan.deficit === null
-                ? "—"
-                : round(plan.deficit).toLocaleString()}{" "}
+            {plan.deficit === null ? "—" : round(plan.deficit).toLocaleString()}{" "}
             <small>kcal</small>
           </strong>
         </div>
-      </div>
-      <div className="energy-plan-detail">
-        <span>
-          {plan.source === "historical-burn"
-            ? "当时未设置缺口目标。"
-            : remaining === null
-              ? "设置活动缺口后可查看摄入差额。"
-              : final
-                ? `${plan.source === "historical" ? "当时参考缺口" : "计划缺口"} ${round(plan.deficit!)} kcal · ${remaining === 0 ? "与计划相符" : remaining > 0 ? "缺口高于计划 " + remaining + " kcal" : "缺口距计划还差 " + -remaining + " kcal"}`
-                : remaining < 0
-                  ? `已超出摄入计划 ${-remaining} kcal`
-                  : `剩余计划摄入 ${remaining} kcal`}
-        </span>
-        {d.date === today() && (
-          <button
-            className="text-button"
-            onClick={() =>
-              setModal(
-                <div className="modal-body">
-                  <h2>仅调整这一天</h2>
-                  <DatePlanEditor
-                    state={s}
-                    save={change}
-                    date={d.date}
-                    close={close}
-                  />
-                </div>,
-              )
-            }
-          >
-            仅调整这一天
-          </button>
+        {final && (
+          <div className="actual-deficit">
+            <span>当天估计缺口</span>
+            <strong>
+              {round(burn - sum.kcal).toLocaleString()} <small>kcal</small>
+            </strong>
+          </div>
         )}
       </div>
       {d.complete && !final && (

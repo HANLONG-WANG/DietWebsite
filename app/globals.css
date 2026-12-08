@@ -631,6 +631,14 @@ svg {
   background: #e5ebd7;
   color: #8d9a77;
 }
+.energy-visual { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.energy-caption { text-align: center; line-height: 1.45; }
+.energy-caption span { white-space: nowrap; }
+.energy-caption small { display: block; color: #657455; font-size: 0.8125rem; }
+.intake-difference { color: #405438; font-size: 1rem; font-weight: 500; margin-bottom: 3px; }
+.goal-label { display: inline-flex; align-items: center; gap: 3px; }
+.edit-day-goal { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; background: transparent; color: #53684a; }
+.edit-day-goal:hover, .edit-day-goal:focus-visible { background: #e0e8d5; }
 .energy-ring {
   width: 180px;
   height: 180px;
@@ -666,25 +674,6 @@ svg {
 .energy-ring small {
   color: #8e9a78;
   font-size: var(--small-text, 11px);
-}
-.energy-legend {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-size: var(--small-text, 9px);
-  color: #95a080;
-  white-space: nowrap;
-}
-.energy-legend i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #8c9e68;
-}
-.energy-legend > span {
-  color: #c0c8b0;
-  margin: 0 4px;
 }
 .nutrients {
   display: grid;
@@ -729,6 +718,7 @@ svg {
 }
 .energy-lines > div {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   font-size: var(--small-text, 11px);
   color: #8b9877;
@@ -1729,18 +1719,6 @@ details a {
   .energy-ring small {
     font-size: var(--small-text, 10px);
   }
-  .energy-legend {
-    grid-column: 2;
-    grid-row: 2;
-    font-size: var(--small-text, 8px);
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    white-space: normal;
-    margin-top: 8px;
-  }
-  .energy-legend > span {
-    margin: 0;
-  }
   .nutrients {
     grid-column: 2;
     grid-row: 3;
@@ -1768,10 +1746,12 @@ details a {
   .energy-lines > div {
     flex: 1;
     flex-direction: column;
+    align-items: flex-start;
     gap: 3px;
     font-size: var(--small-text, 10px);
   }
-  .energy-lines > div:last-child {
+  .energy-lines > div:nth-child(2) {
+    align-items: flex-end;
     text-align: right;
   }
   .energy-lines strong {
@@ -2122,10 +2102,6 @@ details a {
   font-size: var(--small-text, 11px);
   color: #7f8e69;
 }
-.energy-legend {
-  font-size: var(--small-text, 10px);
-  color: #809065;
-}
 .nutrients span {
   font-size: var(--small-text, 11px);
   color: #7a8b64;
@@ -2193,9 +2169,6 @@ details a {
     font-size: var(--small-text, 10px);
   }
   .meal-head p {
-    font-size: var(--small-text, 10px);
-  }
-  .energy-legend {
     font-size: var(--small-text, 10px);
   }
   .nutrients span {
@@ -2270,7 +2243,6 @@ details a {
     grid-row: 2 / 5;
     margin: 12px auto;
   }
-  .energy-legend { grid-column: 1; grid-row: 5; }
   .nutrients { grid-column: 2; grid-row: 2; margin: 12px 0; }
   .energy-lines { grid-column: 2; grid-row: 3; }
   .complete-button { grid-column: 2; grid-row: 4; margin-top: 12px; }
@@ -2365,7 +2337,10 @@ details a {
   .history-strip { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
   .history-strip button { min-width: 0; padding-inline: 0; }
   .history-strip small { font-size: 12px; }
-  .energy-legend { overflow-wrap: anywhere; }
+  .energy-lines { flex-wrap: wrap; align-items: flex-end; }
+  .energy-lines .actual-deficit { flex: 0 0 100%; flex-direction: row; align-items: center; }
+  .intake-difference { font-size: 0.875rem; }
+  .edit-day-goal { width: 36px; height: 36px; }
   .energy-visual { grid-column: 1; grid-row: 2/5; align-self: center; }
   .energy-excess { margin: 4px 0; font-size: 12px; }
   .nutrients { gap: 4px; grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -2385,10 +2360,9 @@ details a {
 .meal-more summary { list-style: none; display: grid; place-items: center; cursor: pointer; min-width: 36px; min-height: 44px; }
 .meal-more summary::-webkit-details-marker { display: none; }
 .meal-more[open] button { position: absolute; right: 0; z-index: 2; min-height: 44px; padding: 8px 14px; white-space: nowrap; background: white; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px #23332215; }
-.recognition-actions,.energy-plan-detail { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.recognition-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .recognition-actions .primary { min-height: 44px; }
 .recognition-actions .primary:active { filter: brightness(.88); }
-.energy-plan-detail { grid-column: 1/-1; justify-content: space-between; font-size: 14px; color: var(--green); margin: 10px 0; }
 .deficit-settings { margin-bottom: 20px; }
 .activity-goals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 150px),1fr)); gap: 10px; margin: 16px 0; }
 .date-override { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
@@ -2406,6 +2380,5 @@ details a {
   .history-strip button small { display: none; }
   .meal-actions { padding: 7px 12px; }
   .meals-heading { row-gap: 8px; }
-  .energy-plan-detail { grid-column: 1/-1; grid-row: 6; }
   .energy-card .complete-button { grid-row: auto; }
 }
