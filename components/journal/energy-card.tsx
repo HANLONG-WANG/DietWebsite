@@ -1,214 +1,88 @@
 "use client";
+import { Check, Circle, Pencil } from "lucide-react";
 import { useDialogs } from "@/components/ui-kit/dialogs";
 import { dayLabel } from "./display";
-import { CheckCheck, Pencil } from "lucide-react";
 import { dayPlan } from "@/lib/energy-plan";
 import { DatePlanEditor } from "@/components/editors/deficit-plan";
 import { round, today, usableDay } from "@/lib/model";
-import { type JournalProps } from "@/components/journal/journal-props";
-export function EnergyCard({
-  d,
-  sum,
-  burn,
-  s,
-  change,
-  setModal,
-  close,
-  deletingPhoto,
-  setDayComplete,
-}: Pick<
-  JournalProps,
-  | "d"
-  | "sum"
-  | "burn"
-  | "s"
-  | "change"
-  | "setModal"
-  | "close"
-  | "deletingPhoto"
-  | "setDayComplete"
->) {
+import type { JournalProps } from "./journal-props";
+import { MacroBalance } from "./macro-balance";
+import "./energy-card.css";
+
+const format = (n: number) => round(n).toLocaleString("en-US");
+function amount(n: number | null) {
+  return n === null ? "—" : <>{format(n)} <small>kcal</small></>;
+}
+
+export function EnergyCard({ d, sum, burn, s, change, setModal, close, deletingPhoto, setDayComplete }:
+  Pick<JournalProps, "d" | "sum" | "burn" | "s" | "change" | "setModal" | "close" | "deletingPhoto" | "setDayComplete">) {
   const { confirm } = useDialogs();
-  const plan = dayPlan(s, d, burn),
-    reference = plan.intake;
+  const plan = dayPlan(s, d, burn);
+  const reference = plan.intake;
+  const ratio = reference !== null && reference > 0 ? sum.kcal / reference : null;
+  const remaining = ratio !== null && reference !== null && plan.deficit !== null ? round(reference - sum.kcal) : null;
+  const over = remaining !== null && remaining < 0;
+  const historical = plan.source === "historical";
+  const targetLabel = historical ? "当时参考摄入" : plan.source === "historical-burn" ? "当时对照总消耗" : "计划摄入";
+  const comparison = historical ? "当时参考" : "计划";
+  const diffLabel = over ? "已超出" + comparison : remaining === 0 ? "与" + comparison + "持平" : "距" + comparison + "还差";
   const final = usableDay(s, d);
-  const comparison = plan.source === "historical" ? "当时参考" : "计划";
-  const remaining =
-    reference !== null && reference > 0 && plan.deficit !== null
-      ? round(reference - sum.kcal)
-      : null;
-  const differenceLabel =
-    remaining !== null && remaining < 0
-      ? `比${comparison}多`
-      : final
-        ? `比${comparison}少`
-        : `距${comparison}还差`;
-  const ratio = reference !== null && reference > 0 ? sum.kcal / reference : 0;
+  const editable = d.date === today() && !d.complete;
+  const goal = <><span>{historical ? "当时参考缺口" : "计划缺口"}</span>
+    <strong>{amount(plan.deficit)} {editable && <Pencil size={12} />}</strong></>;
+
+  async function toggleComplete() {
+    if (!d.complete && !d.entries.length && !(await confirm({
+      title: "标记为记全？", body: "当天还没有已入账的食物。", confirmLabel: "仍然记全",
+    }))) return;
+    void setDayComplete(!d.complete);
+  }
+
   return (
-    <section className="energy-card">
-      <div className="section-heading">
+    <section className="ledger" aria-label={dayLabel(d.date) + "能量账本"}>
+      <div className="ledger-heading">
         <h2>{dayLabel(d.date)}能量账本</h2>
-        <span className="tag">
-          {d.complete ? "记录完成" : d.entries.length ? "部分记录" : "未记录"}
-        </span>
+        <button className="ledger-status" aria-pressed={d.complete} title={d.complete ? "点击重新编辑" : "标为记全"}
+          disabled={deletingPhoto} onClick={toggleComplete}>
+          {d.complete ? <Check size={14} /> : <Circle size={11} />}
+          {d.complete ? "已记全" : (d.entries.length ? "部分记录" : "未记录") + " · 标为记全"}
+        </button>
       </div>
-      <div className="energy-visual">
-        <div
-          className="energy-ring"
-          style={
-            {
-              "--excess": `${Math.min(100, Math.max(0, (ratio - 1) * 100))}%`,
-              "--progress": `${Math.min(100, ratio * 100)}%`,
-            } as React.CSSProperties
-          }
-        >
-          <div>
-            <span>已记录摄入</span>
-            <strong>{round(sum.kcal).toLocaleString()}</strong>
-            <small>kcal</small>
-          </div>
+      <div className="ledger-overview" data-over={over}>
+        <div className="ledger-ring">
+          <svg viewBox="0 0 112 112" aria-hidden="true">
+            <circle cx="56" cy="56" r="47" stroke="#E3E8DD" />
+            {ratio !== null && ratio > 0 && <circle className="ledger-arc" cx="56" cy="56" r="47"
+              pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - Math.min(1, ratio))} />}
+          </svg>
+          <span>已记录摄入</span><strong>{format(sum.kcal)}</strong><small>kcal</small>
         </div>
-        <div className="energy-caption">
-          {remaining !== null && (
-            <div className="intake-difference">
-              {remaining === 0 ? (
-                `与${comparison}持平`
-              ) : (
-                <>
-                  {differenceLabel}{" "}
-                  <span>{Math.abs(remaining).toLocaleString()} kcal</span>
-                </>
-              )}
-            </div>
-          )}
-          <small>
-            {reference === null ? (
-              "尚未设置计划"
-            ) : reference <= 0 ? (
-              "计划缺口已达到或超过估计消耗"
-            ) : (
-              <>
-                {plan.source === "historical-burn"
-                  ? "当时对照总消耗"
-                  : plan.source === "historical"
-                    ? "当时参考摄入"
-                    : "计划摄入"}{" "}
-                <span>{round(reference).toLocaleString()} kcal</span>
-              </>
-            )}
-          </small>
+        <div className="ledger-summary">
+          {remaining !== null ? <>
+            <span>{diffLabel}</span>
+            <div className="ledger-difference">{amount(Math.abs(remaining))}</div>
+          </> : <b>{reference === null ? "尚未设置计划" : reference <= 0 ? "计划缺口已达到或超过估计消耗" : targetLabel}</b>}
+          {reference !== null && reference > 0 && <div className="ledger-target">
+            {remaining !== null && targetLabel} <strong>{format(reference)}</strong> kcal
+            {ratio !== null && <b>{Math.round(ratio * 100)}%</b>}
+          </div>}
+          <p>{over ? "偶尔多吃一点没关系，明天恢复节奏就好" :
+            d.complete ? "当日饮食已记全" : d.entries.length ? "晚餐可优先补充优质蛋白" : "新的一天，从记录第一餐开始吧"}</p>
         </div>
       </div>
-      <div className="nutrients">
-        {[
-          ["蛋白质", sum.protein, "protein"],
-          ["脂肪", sum.fat, "fat"],
-          ["碳水", sum.carbs, "carbs"],
-        ].map(([label, value, key]) => (
-          <div key={String(key)}>
-            <span>{label}</span>
-            <strong>
-              {!d.entries.length
-                ? "—"
-                : d.entries.every(
-                      (e) => e[key as "protein" | "fat" | "carbs"] === null,
-                    )
-                  ? "未知"
-                  : `${(value as number).toFixed(1)}`}
-              <small>
-                {d.entries.length &&
-                d.entries.every(
-                  (e) => e[key as "protein" | "fat" | "carbs"] === null,
-                )
-                  ? ""
-                  : " g"}
-              </small>
-            </strong>
-            <i className={String(key)} />
-          </div>
-        ))}
+      <MacroBalance key={d.date} d={d} sum={sum} deficit={plan.source === "plan" ? plan.deficit : null} />
+      <div className="ledger-formula">
+        <div><span>总消耗</span><strong>{amount(burn)}</strong></div>
+        <span>−</span>
+        {editable ? <button aria-label="仅调整这一天的计划缺口" onClick={() => setModal(
+          <div className="modal-body"><h2>调整今日计划缺口</h2>
+            <DatePlanEditor state={s} save={change} date={d.date} burn={burn} close={close} /></div>,
+        )}>{goal}</button> : <div>{goal}</div>}
+        <span>=</span>
+        <div><span>{targetLabel}</span><strong>{amount(reference)}</strong></div>
       </div>
-      {sum.unknown && (
-        <p className="quiet">含未知营养值，以上为已知部分合计。</p>
-      )}
-      <div className="energy-lines">
-        <div>
-          <span>估计总消耗</span>
-          <strong>
-            {round(burn).toLocaleString()} <small>kcal</small>
-          </strong>
-        </div>
-        <div>
-          <span className="goal-label">
-            {plan.source === "historical" ? "当时参考缺口" : "计划缺口"}
-            {d.date === today() && (
-              <button
-                type="button"
-                className="edit-day-goal"
-                aria-label="仅调整这一天的计划缺口"
-                title="仅调整这一天的计划缺口"
-                onClick={() =>
-                  setModal(
-                    <div className="modal-body">
-                      <h2>仅调整这一天</h2>
-                      <DatePlanEditor
-                        state={s}
-                        save={change}
-                        date={d.date}
-                        close={close}
-                      />
-                    </div>,
-                  )
-                }
-              >
-                <Pencil size={15} aria-hidden="true" />
-              </button>
-            )}
-          </span>
-          <strong className="green">
-            {plan.deficit === null ? "—" : round(plan.deficit).toLocaleString()}{" "}
-            <small>kcal</small>
-          </strong>
-        </div>
-        {final && (
-          <div className="actual-deficit">
-            <span>当天估计缺口</span>
-            <strong>
-              {round(burn - sum.kcal).toLocaleString()} <small>kcal</small>
-            </strong>
-          </div>
-        )}
-      </div>
-      {d.complete && !final && (
-        <p className="energy-note">
-          摄入或活动资料尚未齐全，暂不评估当天缺口。
-        </p>
-      )}
-      <button
-        className={d.complete ? "complete-button done" : "complete-button"}
-        disabled={deletingPhoto}
-        onClick={async () => {
-          if (
-            !d.complete &&
-            !d.entries.length &&
-            !(await confirm({
-              title: "标记为记全？",
-              body: "当天还没有已入账的食物。",
-              confirmLabel: "仍然记全",
-            }))
-          )
-            return;
-          void setDayComplete(!d.complete);
-        }}
-      >
-        <CheckCheck size={17} />
-        {d.complete ? "已记全 · 点击重新编辑" : "标记为已记全"}
-      </button>
-      {d.complete && (
-        <p className="quiet">
-          {dayLabel(d.date)}记录已锁定。仍可记录骑行，AI 识别和报告会继续更新。
-        </p>
-      )}
+      {d.complete && <p className="ledger-note">{final ? <>当天估计缺口 {amount(burn - sum.kcal)} · </> : null}
+        饮食已锁定，点「已记全」可重新编辑。</p>}
     </section>
   );
 }

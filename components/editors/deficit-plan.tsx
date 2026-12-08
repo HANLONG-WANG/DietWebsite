@@ -18,18 +18,24 @@ type Props = { state: State; save: (op: SettingsOp) => void };
 const valueOf = (value: FormDataEntryValue | null) =>
   value === "" || value === null ? null : Number(value);
 
-export function DatePlanEditor({
+export function DatePlanEditor(props: Props & { date: string; close?: () => void; burn?: number }) {
+  return <DatePlanForm key={props.date + ":" + props.state.plans?.dates[props.date]} {...props} />;
+}
+
+function DatePlanForm({
   state,
   save,
   date,
   close,
-}: Props & { date: string; close?: () => void }) {
+  burn,
+}: Props & { date: string; close?: () => void; burn?: number }) {
   const before = state.plans?.dates[date] ?? null;
   const mode = activityOn(state, date);
   const inherited = defaultDeficit(state, date, mode);
+  const [draft, setDraft] = useState(String(before ?? ""));
+  const effective = draft === "" ? inherited : Number(draft);
   return (
     <form
-      key={date + ":" + before}
       className="plan-form"
       onSubmit={(event) => {
         event.preventDefault();
@@ -39,6 +45,10 @@ export function DatePlanEditor({
         close?.();
       }}
     >
+      {burn !== undefined && <div className="ledger-plan-preview">
+        <span>计划缺口<strong>{effective ?? "—"} <small>kcal</small></strong></span>
+        <span>对应计划摄入<strong>{effective === null ? "—" : Math.round(burn - effective).toLocaleString()} <small>kcal</small></strong></span>
+      </div>}
       <Field label={date + " · 临时缺口（kcal）"}>
         <input
           name="amount"
@@ -50,11 +60,19 @@ export function DatePlanEditor({
           placeholder={
             inherited === null ? "未设置默认缺口" : "当天默认 " + inherited
           }
-          defaultValue={before ?? ""}
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
         />
       </Field>
+      {burn !== undefined && <div className="ledger-plan-controls">
+        <input type="range" aria-label="快速调整计划缺口" min="0" max={Math.max(1200, effective ?? 0)}
+          step="1" value={effective ?? 0} onChange={e => setDraft(e.target.value)} />
+        <div>{[400, 600, 800].map((value, i) => <button type="button" key={value}
+          aria-pressed={effective === value} onClick={() => setDraft(String(value))}>
+          {["温和", "常规", "积极"][i]} {value}</button>)}</div>
+      </div>}
       <p className="quiet">
-        当天活动：{MODES[mode].name}。留空使用当天默认缺口，0 表示维持体重。
+        当天活动：{MODES[mode].name}。留空使用当天默认缺口。
       </p>
       <Button primary>保存这一天</Button>
     </form>
@@ -70,8 +88,7 @@ export function PlanSettings({ state, save }: Props) {
     <section className="card deficit-settings">
       <h2>计划热量缺口</h2>
       <p>
-        从保存当天起生效。在日记里更换当天活动，默认缺口也会随之切换。留空表示未设置，0
-        表示维持。
+        从保存当天起生效。在日记里更换当天活动，默认缺口也会随之切换。留空表示未设置。低于 200 kcal 使用保持期营养参考，其余使用减脂期参考。
       </p>
       {!current && Object.keys(state.plans?.weeks ?? {}).length > 0 && (
         <p className="quiet">

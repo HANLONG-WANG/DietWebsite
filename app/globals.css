@@ -617,146 +617,8 @@ svg {
   gap: 18px;
   padding-top: 0;
 }
-.energy-card {
-  background: #f0f3e5;
-  border: 1px solid #e1e8d2;
-  border-radius: 12px;
-  padding: 23px 22px;
-  margin-bottom: 24px;
-}
-.energy-card h2 {
-  font-size: 14px;
-}
-.energy-card .tag {
-  background: #e5ebd7;
-  color: #8d9a77;
-}
-.energy-visual { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.energy-caption { text-align: center; line-height: 1.45; }
-.energy-caption span { white-space: nowrap; }
-.energy-caption small { display: block; color: #657455; font-size: 0.8125rem; }
-.intake-difference { color: #405438; font-size: 1rem; font-weight: 500; margin-bottom: 3px; }
-.goal-label { display: inline-flex; align-items: center; gap: 4px; }
-.edit-day-goal { position: relative; display: inline-grid; place-items: center; width: 20px; height: 1em; border-radius: 6px; background: transparent; color: #53684a; }
-/* Enlarge the hit area without changing the metric label's line height. */
-.edit-day-goal::before { content: ""; position: absolute; width: 40px; height: 40px; top: 50%; left: 50%; transform: translate(-50%,-50%); }
-.edit-day-goal:hover, .edit-day-goal:focus-visible { background: #e0e8d5; }
-.energy-ring {
-  width: 180px;
-  height: 180px;
-  border-radius: 50%;
-  margin: 23px auto 13px;
-  background: conic-gradient(#81965b var(--progress), #e1e7d3 0);
-  display: grid;
-  place-items: center;
-  transform: rotate(-35deg);
-}
-.energy-ring > div {
-  width: 159px;
-  height: 159px;
-  border-radius: 50%;
-  background: #f0f3e5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  transform: rotate(35deg);
-}
-.energy-ring span {
-  font-size: var(--small-text, 10px);
-  color: #8c9879;
-}
-.energy-ring strong {
-  font-size: 39px;
-  font-weight: 500;
-  line-height: 1.5;
-  letter-spacing: -1px;
-  color: #405438;
-}
-.energy-ring small {
-  color: #8e9a78;
-  font-size: var(--small-text, 11px);
-}
-.nutrients {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 13px;
-  margin: 22px 0;
-}
-.nutrients > div {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.nutrients span {
-  font-size: var(--small-text, 10px);
-  color: #8c987c;
-}
-.nutrients strong {
-  font-size: 16px;
-  font-weight: 500;
-}
-.nutrients small {
-  font-size: var(--small-text, 9px);
-  color: #9ba58c;
-}
-.nutrients i {
-  height: 3px;
-  border-radius: 3px;
-  background: #b4c197;
-  margin-top: 4px;
-}
-.nutrients .fat {
-  background: #dac69d;
-}
-.nutrients .carbs {
-  background: #b5c4ad;
-}
-.energy-lines {
-  border-top: 1px solid #dfe6d0;
-  padding-top: 8px;
-  display: grid;
-  gap: 6px;
-}
-.energy-lines > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--small-text, 11px);
-  color: #8b9877;
-}
-.energy-lines strong {
-  font-size: 15px;
-  font-weight: 500;
-  color: #5f7150;
-}
-.energy-lines small {
-  font-size: var(--small-text, 9px);
-}
 .green {
   color: #5c7d45 !important;
-}
-.energy-note {
-  font-size: var(--small-text, 9px);
-  color: #929c80;
-  text-align: center;
-  margin: 15px 0;
-}
-.complete-button {
-  background: #4e6641;
-  color: #f1f5e8;
-  border-radius: 7px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  padding: 12px;
-  width: 100%;
-  font-size: var(--small-text, 12px);
-}
-.complete-button.done {
-  background: #dfe8ce;
-  color: #526b42;
 }
 .weight-card {
   background: #fff;
@@ -1459,14 +1321,6 @@ details a {
     grid-template-columns: minmax(0, 1fr) 350px;
     gap: 32px;
   }
-  .energy-ring {
-    width: 200px;
-    height: 200px;
-  }
-  .energy-ring > div {
-    width: 178px;
-    height: 178px;
-  }
   .meal-card {
     margin-bottom: 18px;
   }
@@ -1505,9 +1359,6 @@ details a {
   }
   .mode-panel {
     padding: 18px;
-  }
-  .energy-card {
-    padding: 20px 16px;
   }
   .page-heading {
     flex-wrap: wrap;
@@ -1551,21 +1402,6 @@ details a {
   }
   .gentle-note {
     font-size: var(--small-text, 10px);
-  }
-  .energy-ring {
-    width: 150px;
-    height: 150px;
-    margin-top: 18px;
-  }
-  .energy-ring > div {
-    width: 130px;
-    height: 130px;
-  }
-  .energy-ring strong {
-    font-size: 32px;
-  }
-  .nutrients {
-    margin: 17px 0;
   }
   .mode {
     font-size: var(--small-text, 10px);
@@ -1690,95 +1526,6 @@ details a {
     grid-template-columns: 1fr;
     margin-bottom: 5px;
     gap: 14px;
-  }
-  .energy-card {
-    grid-row: auto;
-    display: grid;
-    --energy-diameter: clamp(92px, 30vw, 125px);
-    grid-template-columns: var(--energy-diameter) minmax(0, 1fr);
-    gap: 0 15px;
-    padding: 19px;
-  }
-  .energy-card > .section-heading {
-    grid-column: 1/-1;
-    margin-bottom: 12px;
-  }
-  .energy-visual { display: contents; }
-  .energy-caption { grid-column: 2; grid-row: 2; text-align: left; align-self: end; }
-  .energy-card .energy-ring {
-    grid-column: 1;
-    grid-row: 2 / 4;
-    align-self: center;
-    width: var(--energy-diameter);
-    height: var(--energy-diameter);
-    margin: 0;
-  }
-  .energy-ring > div {
-    width: calc(var(--energy-diameter) - 16px);
-    height: calc(var(--energy-diameter) - 16px);
-  }
-  .energy-ring strong {
-    font-size: 28px;
-  }
-  .energy-ring span {
-    font-size: var(--small-text, 9px);
-  }
-  .energy-ring small {
-    font-size: var(--small-text, 10px);
-  }
-  .nutrients {
-    grid-column: 2;
-    grid-row: 3;
-    align-self: start;
-    gap: 8px;
-    margin: 10px 0 0;
-  }
-  .nutrients span {
-    font-size: var(--small-text, 8px);
-  }
-  .nutrients strong {
-    font-size: var(--small-text, 12px);
-  }
-  .nutrients small {
-    font-size: var(--small-text, 7px);
-  }
-  .energy-lines {
-    grid-column: 1/-1;
-    grid-row: 4;
-    display: flex;
-    gap: 8px 16px;
-    margin-top: 12px;
-    padding-top: 8px;
-    justify-content: space-between;
-  }
-  .energy-lines > div {
-    flex: 1;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 3px;
-    font-size: var(--small-text, 10px);
-  }
-  .energy-lines > div:nth-child(2) {
-    align-items: flex-end;
-    text-align: right;
-  }
-  .energy-lines strong {
-    font-size: 17px;
-  }
-  .energy-note {
-    grid-column: 1/-1;
-    margin: 13px 0;
-    font-size: var(--small-text, 9px);
-    text-align: left;
-  }
-  .energy-card > .quiet {
-    grid-column: 2;
-    font-size: var(--small-text, 8px);
-  }
-  .complete-button {
-    grid-column: 1/-1;
-    margin-top: 10px;
-    padding: 12px;
   }
   .weight-card {
     padding: 18px;
@@ -2057,11 +1804,6 @@ details a {
     min-height: 42px;
   }
 }
-@media (max-width: 360px) {
-  .energy-card { padding-inline: 12px; }
-  .energy-ring span, .energy-ring small { line-height: 1.2; }
-  .energy-card .energy-ring strong { font-size: 24px; line-height: 1.35; }
-}
 
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -2109,14 +1851,6 @@ details a {
 }
 .meal-head > strong small {
   font-size: var(--small-text, 11px);
-}
-.energy-note {
-  font-size: var(--small-text, 11px);
-  color: #7f8e69;
-}
-.nutrients span {
-  font-size: var(--small-text, 11px);
-  color: #7a8b64;
 }
 .weight-card > p,
 .weight-labels {
@@ -2183,18 +1917,6 @@ details a {
   .meal-head p {
     font-size: var(--small-text, 10px);
   }
-  .nutrients span {
-    font-size: var(--small-text, 10px);
-  }
-  .nutrients strong {
-    font-size: 14px;
-  }
-  .energy-note {
-    font-size: var(--small-text, 10px);
-  }
-  .energy-card {
-    gap: 0 12px;
-  }
   .metrics-grid.three .metric > span {
     font-size: var(--small-text, 10px);
   }
@@ -2225,32 +1947,9 @@ details a {
   .page-heading p:not(.eyebrow) {
     font-size: var(--small-text, 12px);
   }
-  .energy-lines > div {
-    font-size: var(--small-text, 11px);
-  }
   .gentle-note p {
     font-size: var(--small-text, 11px);
   }
-}
-@media (min-width: 701px) {
-  .energy-card {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
-    column-gap: 24px;
-    align-items: center;
-  }
-  .energy-card > .section-heading { grid-column: 1 / -1; }
-  .energy-visual { grid-column: 1; grid-row: 2 / 5; }
-  .energy-ring {
-    grid-column: 1;
-    grid-row: 2 / 5;
-    margin: 12px auto;
-  }
-  .nutrients { grid-column: 2; grid-row: 2; margin: 12px 0; }
-  .energy-lines { grid-column: 2; grid-row: 3; }
-  .complete-button { grid-column: 2; grid-row: 4; margin-top: 12px; }
-  .energy-note { grid-column: 2; grid-row: 5; margin: 6px 0 0; }
-  .energy-card > .quiet { grid-column: 2; }
 }
 @media(max-width:700px){.daily-grid>.summary-column{display:contents}.daily-grid>.food-column{grid-row:2}.daily-grid .mode-panel{grid-row:1}.daily-grid .weight-card{grid-row:3}}
 
@@ -2316,9 +2015,7 @@ details a {
 .lightbox button { background: #343c35; color: white; border: 0; padding: 10px; border-radius: 50%; }
 .lightbox-close { position: absolute; top: max(16px,env(safe-area-inset-top)); right: 16px; }
 .lightbox-nav { position: absolute; bottom: max(18px,env(safe-area-inset-bottom)); display: flex; gap: 16px; align-items: center; }
-.energy-excess { text-align: center; color: #91502c; font-weight: 600; }
 [data-sonner-toaster] { --normal-bg: #fafbf4; --normal-text: #34472f; --normal-border: #d6dfc9; }
-.energy-ring { background: conic-gradient(#b67743 var(--excess), transparent 0), conic-gradient(#81965b var(--progress), #e1e7d3 0); }
 
 .month-calendar { margin: 12px 0; }
 .month-calendar header { display: flex; align-items: center; justify-content: space-between; }
@@ -2340,12 +2037,6 @@ details a {
   .history-strip { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
   .history-strip button { min-width: 0; padding-inline: 0; }
   .history-strip small { font-size: 12px; }
-  .energy-lines { flex-wrap: wrap; align-items: flex-end; }
-  .energy-lines .actual-deficit { flex: 0 0 100%; flex-direction: row; align-items: center; }
-  .intake-difference { font-size: 0.875rem; }
-  .energy-excess { margin: 4px 0; font-size: 12px; }
-  .nutrients { gap: 4px; grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .energy-card .quiet { grid-column: 1/-1; }
   .weight-table, .chart-card, .review-paper, .summary-column, .food-column { min-width: 0; }
   .review-paper section p, .modal-body p:not(.quiet) { font-size: 15px; overflow-wrap: anywhere; }
   .recharts-cartesian-axis-tick text, .recharts-reference-line text { font-size: 12px; }
@@ -2397,7 +2088,6 @@ details a {
   .recognition-actions svg { width: 14px; height: 14px; }
   .recognition-actions button { position: relative; }
   .recognition-actions button::after { content: ""; position: absolute; inset: -7px 0; }
-  .energy-card .complete-button { grid-row: auto; }
 }
 
 @media (max-width: 420px) {
