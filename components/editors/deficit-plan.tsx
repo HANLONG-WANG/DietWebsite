@@ -1,8 +1,15 @@
 "use client";
 import { useState } from "react";
-import type { State } from "@/lib/types";
+import type { ActivityGoals, State } from "@/lib/types";
 import type { SettingsOp } from "@/lib/journal-ops";
-import { weekdays, weekday, weeklyPlan } from "@/lib/energy-plan";
+import { MODES } from "@/lib/data";
+import {
+  activityModes,
+  activityOn,
+  activityPlan,
+  defaultDeficit,
+  initialActivityGoals,
+} from "@/lib/energy-plan";
 import { today } from "@/lib/model";
 import { Button, Field } from "@/components/ui-kit/primitives";
 import { toast } from "sonner";
@@ -18,7 +25,8 @@ export function DatePlanEditor({
   close,
 }: Props & { date: string; close?: () => void }) {
   const before = state.plans?.dates[date] ?? null;
-  const inherited = weeklyPlan(state, date)?.[weekday(date)] ?? null;
+  const mode = activityOn(state, date);
+  const inherited = defaultDeficit(state, date, mode);
   return (
     <form
       key={date + ":" + before}
@@ -40,12 +48,14 @@ export function DatePlanEditor({
           max="100000"
           step="1"
           placeholder={
-            inherited === null ? "未设置周计划" : "周计划 " + inherited
+            inherited === null ? "未设置默认缺口" : "当天默认 " + inherited
           }
           defaultValue={before ?? ""}
         />
       </Field>
-      <p className="quiet">留空恢复周计划。0 表示当天维持体重。</p>
+      <p className="quiet">
+        当天活动：{MODES[mode].name}。留空使用当天默认缺口，0 表示维持体重。
+      </p>
       <Button primary>保存这一天</Button>
     </form>
   );
@@ -54,36 +64,47 @@ export function DatePlanEditor({
 export function PlanSettings({ state, save }: Props) {
   const now = today(),
     [date, setDate] = useState(now);
-  const week = weeklyPlan(state, now) ?? Array<number | null>(7).fill(null);
+  const current = activityPlan(state, now);
+  const goals = initialActivityGoals(state, now);
   return (
     <section className="card deficit-settings">
       <h2>计划热量缺口</h2>
       <p>
-        设置一周七天的默认缺口，每周重复。从今天起生效。留空表示未设置，0
+        从保存当天起生效。在日记里更换当天活动，默认缺口也会随之切换。留空表示未设置，0
         表示维持。
       </p>
+      {!current && Object.keys(state.plans?.weeks ?? {}).length > 0 && (
+        <p className="quiet">
+          首次保存前沿用原星期计划。能从原日程确定的数值已预填，请核对后保存。
+        </p>
+      )}
       <form
-        key={now + JSON.stringify(week)}
+        key={now + JSON.stringify(goals)}
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
-          const after = weekdays.map((_, i) => valueOf(data.get("day" + i)));
-          if (after.some((v, i) => v !== week[i]))
+          const after = Object.fromEntries(
+            activityModes.map((mode) => [mode, valueOf(data.get(mode))]),
+          ) as ActivityGoals;
+          if (
+            !current ||
+            activityModes.some((mode) => after[mode] !== goals[mode])
+          )
             save({
-              type: "plan.week",
+              type: "plan.activity",
               date: now,
-              before: state.plans?.weeks[now] ?? null,
+              before: state.plans?.activities?.[now] ?? null,
               after,
             });
-          toast("周计划已保存");
+          toast("活动缺口计划已保存");
         }}
       >
-        <div className="weekday-goals">
-          {weekdays.map((name, i) => (
-            <Field key={name} label={"周" + name + "（kcal）"}>
+        <div className="activity-goals">
+          {activityModes.map((mode) => (
+            <Field key={mode} label={MODES[mode].name + "（kcal）"}>
               <input
-                name={"day" + i}
-                defaultValue={week[i] ?? ""}
+                name={mode}
+                defaultValue={goals[mode] ?? ""}
                 type="number"
                 inputMode="numeric"
                 min="0"
@@ -94,7 +115,7 @@ export function PlanSettings({ state, save }: Props) {
             </Field>
           ))}
         </div>
-        <Button primary>保存每周计划</Button>
+        <Button primary>保存活动缺口</Button>
       </form>
       <details className="date-override">
         <summary>临时调整特定日期</summary>

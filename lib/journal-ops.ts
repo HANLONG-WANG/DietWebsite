@@ -7,6 +7,7 @@ import {
   date,
   deficitKcal,
   deficitWeek,
+  activityGoals,
 } from "./validation";
 import { historicalIntake } from "./energy-plan";
 import { sourceJson } from "./model";
@@ -121,6 +122,7 @@ const profileFields = z
   .strict();
 const meal = stateSchema.shape.meals.element;
 export const settingsSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("plan.activity"), date, before: activityGoals.nullable(), after: activityGoals }),
   z.object({
     type: z.literal("plan.week"),
     date,
@@ -154,7 +156,15 @@ export type SettingsOp = z.infer<typeof settingsSchema>;
 type Settings = Pick<State, "profile" | "foods" | "meals" | "plans">;
 export function applySettings(s: Settings, op: SettingsOp) {
   const conflicts: { name: string; retry: SettingsOp }[] = [];
-  if (op.type === "plan.week" || op.type === "plan.date") {
+  if (op.type === "plan.activity") {
+    const plans = s.plans ?? { weeks: {}, dates: {} };
+    const current = plans.activities?.[op.date] ?? null;
+    if (equal(current, op.before)) {
+      s.plans = { ...plans, activities: { ...plans.activities, [op.date]: op.after } };
+    } else if (!equal(current, op.after)) {
+      conflicts.push({ name: "活动缺口计划", retry: { ...op, before: current } });
+    }
+  } else if (op.type === "plan.week" || op.type === "plan.date") {
     const plans = s.plans ?? { weeks: {}, dates: {} };
     const values = op.type === "plan.week" ? plans.weeks : plans.dates;
     const current = values[op.date] ?? null;

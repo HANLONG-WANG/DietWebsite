@@ -243,6 +243,7 @@ function habits(s: State, asOf: string) {
 }
 function planCurve(s: State, asOf: string) {
   const first = [
+    ...Object.keys(s.plans?.activities ?? {}),
     ...Object.keys(s.plans?.weeks ?? {}),
     ...Object.keys(s.plans?.dates ?? {}),
   ]

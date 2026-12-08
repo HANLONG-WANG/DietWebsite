@@ -128,7 +128,7 @@ export function EnergyCard({
           {plan.source === "historical-burn"
             ? "当时未设置缺口目标。"
             : remaining === null
-              ? "设置周计划后可查看摄入差额。"
+              ? "设置活动缺口后可查看摄入差额。"
               : final
                 ? `${plan.source === "historical" ? "当时参考缺口" : "计划缺口"} ${round(plan.deficit!)} kcal · ${remaining === 0 ? "与计划相符" : remaining > 0 ? "缺口高于计划 " + remaining + " kcal" : "缺口距计划还差 " + -remaining + " kcal"}`
                 : remaining < 0

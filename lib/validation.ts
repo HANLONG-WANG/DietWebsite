@@ -123,9 +123,13 @@ export const daySchema = z.object({
   updatedAt: z.string(),
 });
 export const deficitKcal = z.number().int().nonnegative().max(100000);
+export const activityGoals = z.object({
+  cycle: deficitKcal.nullable(), double: deficitKcal.nullable(), transit: deficitKcal.nullable(),
+  yamato: deficitKcal.nullable(), rest: deficitKcal.nullable(),
+});
 export const deficitWeek = z.array(deficitKcal.nullable()).length(7);
 export const stateSchema = z.object({
-  plans: z.object({ weeks: z.record(date, deficitWeek), dates: z.record(date, deficitKcal) }).optional(),
+  plans: z.object({ activities: z.record(date, activityGoals).optional(), weeks: z.record(date, deficitWeek), dates: z.record(date, deficitKcal) }).optional(),
   profile: z.object({
     height: z.number().min(100).max(250),
     age: z.number().min(18).max(120),

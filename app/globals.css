@@ -2389,7 +2389,7 @@ details a {
 .recognition-actions .primary:active { filter: brightness(.88); }
 .energy-plan-detail { grid-column: 1/-1; justify-content: space-between; font-size: 14px; color: var(--green); margin: 10px 0; }
 .deficit-settings { margin-bottom: 20px; }
-.weekday-goals { display: grid; grid-template-columns: repeat(auto-fit,minmax(95px,1fr)); gap: 10px; margin: 16px 0; }
+.activity-goals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 150px),1fr)); gap: 10px; margin: 16px 0; }
 .date-override { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
 .date-override summary { cursor: pointer; }
 .date-override .field,.plan-form .field { margin-block: 12px; }

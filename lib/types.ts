@@ -1,4 +1,5 @@
 export type Mode = "cycle" | "double" | "transit" | "yamato" | "rest";
+export type ActivityGoals = Record<Mode, number | null>;
 export type Meal = "breakfast" | "lunch" | "dinner" | "snack";
 export type Nutrients = {
   kcal: number;
@@ -77,7 +78,7 @@ export type Review = {
   sections: { title: string; text: string }[];
 };
 export type State = {
-  plans?: { weeks: Record<string, (number | null)[]>; dates: Record<string, number> };
+  plans?: { activities?: Record<string, ActivityGoals>; weeks: Record<string, (number | null)[]>; dates: Record<string, number> };
   /** Runtime recognition state, excluded from backups and settings. */
   pendingFoodDays?: string[];
   profile: Profile;

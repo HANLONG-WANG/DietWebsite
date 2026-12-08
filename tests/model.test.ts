@@ -18,8 +18,8 @@ import { changedLockedDay } from "../lib/day-lock";
 import { dailyHash } from "../lib/daily-report";
 import { backupSchema } from "../lib/validation";
 import { food } from "./sample-food";
-import { dayPlan, plannedDeficit } from "../lib/energy-plan";
-import { applySettings } from "../lib/journal-ops";
+import { dayPlan, plannedDeficit, initialActivityGoals } from "../lib/energy-plan";
+import { applySettings, settingsSchema } from "../lib/journal-ops";
 test("weekly goals take effect by date; one-day overrides and zero survive import", async () => {
   const s = defaultState(), old = makeDay(s,"2026-11-02");
   old.snapshot.model = "weight-adaptive-v1";
@@ -36,6 +36,32 @@ test("weekly goals take effect by date; one-day overrides and zero survive impor
   assert.equal(backupSchema.parse({state:s,revision:0}).state.plans?.dates["2026-11-17"],0);
   applySettings(s,{type:"plan.date",date:"2026-11-17",before:0,after:null});
   assert.equal(plannedDeficit(s,"2026-11-17"),500);
+});
+test("activity goals follow the logged mode, keep earlier goals and yield to date overrides", async () => {
+  const s = defaultState();
+  s.plans = { weeks: { "2026-11-02": [200,500,200,200,200,300,300] }, dates: {} };
+  const date = "2026-11-09", previous = "2026-11-08";
+  s.days[previous] = makeDay(s, previous);
+  const previousHash = await dailyHash(s,previous);
+  assert.deepEqual(initialActivityGoals(s,date), {cycle:null,double:null,transit:null,yamato:300,rest:null});
+  const goals = {cycle:400,double:600,transit:null,yamato:300,rest:0};
+  applySettings(s, settingsSchema.parse({type:"plan.activity",date,before:null,after:goals}));
+  assert.equal(plannedDeficit(s,previous),300);
+  assert.equal(await dailyHash(s,previous),previousHash);
+  assert.equal(plannedDeficit(s,date),400);
+  assert.equal(plannedDeficit(s,"2026-11-14"),300);
+  const day = s.days[date] = makeDay(s,date);
+  day.mode = "rest";
+  assert.equal(dayPlan(s,day,2200).intake,2200);
+  applySettings(s,{ type:"plan.date",date,before:null,after:150 });
+  day.mode = "double";
+  assert.equal(plannedDeficit(s,date),150);
+  applySettings(s,{ type:"plan.date",date,before:150,after:null });
+  assert.equal(plannedDeficit(s,date),600);
+  day.mode = "transit";
+  assert.equal(dayPlan(s,day,2200).source,"unset");
+  const restored = backupSchema.parse({state:s,revision:0}).state;
+  assert.deepEqual(restored.plans?.activities?.[date],goals);
 });
 test("unknown macros remain unknown and scaled servings preserve them", () => {
   const f = { ...food, quantity: 1, kcal: 80, protein: null };
