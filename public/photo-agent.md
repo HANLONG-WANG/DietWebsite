@@ -21,9 +21,9 @@
 ## 骑行
 
 1. 调用 list_rides（省略 day） 取得所有待识别骑行。逐项读 text 和用 read_ride_image（day、id、index）查看从 0 至 imageCount−1 的每张截图。一条任务对应一次骑行，同一趟的多张截图共同取数。用 list_rides（day） 可查该日全部骑行。
-2. 调用 complete_ride_recognition，使用原 day 和 id。result 各指标用数字或 null，description 保留以后比较所需的路线／方向、用时口径（移动或总时长）、均速、平均心率或功率、风况、停车和主观用力等有记录的信息，原单位和条件写清。距离统一为 km，时长为分钟，累计爬升为米。activeKcal 只采用明确属于本次运动的活动／净热量；只有总热量或口径不明时，把原读数和口径写在 description，activeKcal 填 null。截图无法读到的指标留空，文字中明确给出的数值可直接使用。示例：
-
-       {"day":"2026-11-29","id":"原骑行 UUID","result":{"distanceKm":18.2,"minutes":55,"ascentM":null,"activeKcal":320,"description":"晚间返程，用户记为逆风。"}}
+2. 用原 day 和 id 调用 complete_ride_recognition。distanceKm、minutes（移动分钟）、ascentM 用原始读数，缺项填 null。activeKcal 只取明确来自设备的本次活动净热量；Strava 卡路里、总热量或不明来源一律填 null。description 简述采集情况；不要复制活动描述或 Strava 功率。
+   - result.training 可保存明确观察到的数据：departure（日本当地 HH:mm）、temperatureC、整趟 averageHr、enteredZ4（有心率证据时填 true 或 false）、relativeEffort（原始相对强度，包括明确的 0）、intent（easy 或 pushed）。没有的键省略。不能提交扩展字段的客户端仍可提交基础结果，生成报告时用 get_ride 和 read_ride_image 回查原始资料。
+   - 仅在确认本次通过同向测试段时写 training.segment。name 固定为「バーミヤンから関大前」，保留该段的 movingSeconds、distanceM、ascentM、averageHr、cadence。只有输入明确按下述物理模型算好的数值才写 modelWatts、ef。分段最佳纪录不能用作本次成绩。
 
 3. 用 get_ride（day、id） 确认 status=done。已移除的骑行提示记录不存在（404），跳过该项。超时或冲突先回读，再按原编号重试。
 
@@ -31,13 +31,12 @@
 
 1. 调用 list_daily_review_jobs 取得 jobs。它包括日本时间当天、尚缺日报的记录日、补录或修改后需要更新的日期。两条识别队列都为空也要读此入口。处理每个 ready 日期；awaiting_recognition 留到资料识别完成，再刷新队列。对持续失败项本轮只报告一次。
 2. 调用 get_daily_review（day）。保留 sourceHash。读取 record.entries、餐次、食品备注与估算来源、record.rides 原文及结果、当天活动、睡眠、感受、体重和目标。pendingFood 或 cycling.pending 非零时等待识别。同日期已有相同指纹的报告就跳过。
-3. 日报最多写三行实质内容。直接用报告 title、唯一一节的 title 和 text 分别承载以下三行，避免另加栏目名。
-   - **今日缺口与目标**。使用 get_daily_review 的 plannedDeficit、plannedIntake 和 planSource。完整日对照 deficit 与当天的计划，量化相差多少 kcal；历史参考注明原口径。目标为 0 表示维持，目标为空则只报告实际值。待识别或部分记录日只陈述进度。
-   - **最值得关注的一点**。用小节标题写一句判断，给一个能改变明天做法的依据。优先找可调整的饮食来源、补给或恢复问题，达标且状态好时可以指出值得延续的做法。用实际份量判断脂肪来源，用体重和活动量判断蛋白质是否值得调整。提供脂肪供能比时，以有完整营养记录的同批食物的脂肪热量除以其记录总热量；总热量或营养素缺失、两种热量口径差异影响判断时，只用可靠的克数或食物份量。勿把三项营养素折算的总热量当成记录摄入。
-   - **明天试一件事**。正文写一个由上述判断直接推出的动作，具体到食物、份量或恢复安排。若重点是骑行，结合可比路线的用时、心率和体感；解释晨骑优先看此前的负荷、进食和前一晚睡眠。睡眠归入恢复分析。只有数据足以支持时才下判断。
-   - 正文只保留差距、规律及行动所需的依据，同一发现只写一次。先计算再取整，估算热量到十位、克数和公里数到整数。用日常语言；数据不足写「不做对比」。确实影响解读的缺项用末尾一行简注，计入三行，可接在末行句末；程序字段和识别状态留在运行摘要。
+3. 能量与饮食部分沿用简短三行结构：报告 title 对照当天实际与计划缺口；一节的 title 写最值得关注的一点，text 给明天一个具体动作。用 plannedDeficit、plannedIntake 和 planSource，目标为 0 表示维持，空值只报告实际。待识别或部分记录只说进度。用实际份量判断脂肪与蛋白质；算脂肪供能比时取同批营养完整食物的脂肪热量除以其记录摄入热量。估算热量取十位，省去常规数据清单。
+   有骑行时单独追加骑行节，结论放在小节标题，总行数及写法见下方共用规则。恢复建议只在骑行节出现。无骑行时省略整节。用 ridingDay、ridingHistory 取得当日及对照日的总质量、前一日负荷和体感。structuredComparisons 提供已结构化且条件可核实的比较与最近三次 EF 基线。先读原始备注中的疲劳、主观用力、起点与方向；若与结构化判断冲突，以实际记录重新筛选。最近五个骑行日不足以建立基线时，按 rideIndex 向前找，调用 get_daily_review（历史日期）、get_ride 或 read_ride_image 补齐对照资料。旧记录缺 training 不代表没有骑行数据，优先回查原文和截图。
 4. 调用 save_daily_review，参数含 id（新 UUID，重试沿用）、day、sourceHash、title、sections（每项含 title 和 text）。写入超时先回读；遇到暂时繁忙（503）沿用相同 id 重试；遇到资料冲突（409）重新读取当日资料，按新指纹修订。保存后再次调用 get_daily_review 读取同日资料，核对返回的报告 id、正文和指纹。相同来源复用已有版本，新来源保留历史版本。
 5. 中文运行摘要列出食品成功组数、估算食物项数、骑行识别数、日报日期和未完成项目。运行异常写在这里。
+
+[骑行分析规则](./cycling-analysis.md)
 
 ## HTTP API 调用对照
 

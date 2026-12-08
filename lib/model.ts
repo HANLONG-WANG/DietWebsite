@@ -5,25 +5,12 @@ import type {
   Entry,
   Review,
   Ride,
-  RideResult,
 } from "./types";
 import { MODES, MODEL } from "./data";
 import { dayPlan, plannedDeficit, weekday } from "./energy-plan";
-export const today = () =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-export const addDays = (date: string, n: number) =>
-  new Date(Date.parse(date + "T12:00:00Z") + n * 86400000)
-    .toISOString()
-    .slice(0, 10);
-export const distance = (a: string, b: string) =>
-  (Date.parse(b) - Date.parse(a)) / 86400000;
-export const monday = (date: string) =>
-  addDays(date, -((new Date(date + "T12:00Z").getUTCDay() + 6) % 7));
+import { today, addDays, distance, monday } from "./dates";
+export { today, addDays, distance, monday };
+import { weeklyLoad, loadLine } from "./cycling-evidence";
 export const round = (v: number) => Math.round(v);
 export function totals(entries: Entry[]) {
   return {
@@ -39,7 +26,7 @@ export function totals(entries: Entry[]) {
 export const resting = (s: Snapshot) =>
   10 * s.weight + 6.25 * s.height - 5 * s.age + (s.sex === "male" ? 5 : -161);
 export function rideTotals(rides: Ride[]) {
-  function metric(key: Exclude<keyof RideResult, "description">) {
+  function metric(key: "distanceKm" | "minutes" | "ascentM" | "activeKcal") {
     const values = rides.flatMap((r) =>
       r.result?.[key] == null ? [] : [r.result[key]],
     );
@@ -437,6 +424,10 @@ export function sourceData(s: State, week: string) {
       ? dailyGoals
       : undefined,
     pending: pending.length ? pending : undefined,
+    olderRideSources: w.days.some(d => d.rides?.some(r => !r.deleting)) ? Object.values(s.days)
+      .filter(d => d.date < addDays(week,-35) && d.rides?.some(r => !r.deleting))
+      .sort((a,b) => a.date.localeCompare(b.date))
+      .map(d => [d.date,d.updatedAt,s.days[addDays(d.date,-1)]?.updatedAt]) : undefined,
     analysisVersion: 2,
     days: w.days.sort((a, b) => a.date.localeCompare(b.date)),
     weights: s.weights
@@ -488,22 +479,8 @@ export async function summary(s: State, week: string): Promise<Review> {
             : `完整日平均摄入 ${round(w.avg)} kcal，已知蛋白质平均 ${round(w.protein!)} g${w.unknown ? "（部分营养未知）" : ""}。估计累计缺口 ${round(w.deficit)} kcal。${w.planComparison ? `其中 ${w.planComparison.days} 个可比较日的计划缺口合计 ${round(w.planComparison.planned)} kcal，估计实际缺口 ${round(w.planComparison.actual)} kcal。` : ""}${modes}。`,
       },
       {
-        title: "骑行记录",
-        text: w.cycling.totals.count
-          ? [
-              `本周记录 ${w.cycling.totals.count} 次骑行`,
-              ...(["distanceKm", "minutes", "ascentM"] as const).flatMap(
-                (key, i) => {
-                  const metric = w.cycling.totals[key];
-                  return metric.total === null
-                    ? []
-                    : [
-                        `${metric.count} 次合计 ${Number(metric.total.toFixed(1))} ${["km", "分钟", "m 爬升"][i]}`,
-                      ];
-                },
-              ),
-            ].join("，") + "。"
-          : "本周没有上传骑行记录。",
+        title: "骑行负荷",
+        text: loadLine(weeklyLoad(s, week)),
       },
       {
         title: "体重观察",

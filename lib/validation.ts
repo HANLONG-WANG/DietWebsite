@@ -53,11 +53,27 @@ export const reviewSchema = z.object({
     .min(1)
     .max(10),
 });
+// Only measurements from this ride or this traversal; absent keys are unknown.
+export const rideTraining = z.object({
+  departure: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  temperatureC: z.number().finite().optional(),
+  averageHr: n.positive().optional(),
+  enteredZ4: z.boolean().optional(),
+  relativeEffort: n.optional(),
+  intent: z.enum(["easy", "pushed"]).optional(),
+  segment: z.object({
+    name: z.literal("バーミヤンから関大前"),
+    movingSeconds: n.positive().optional(), distanceM: n.positive().optional(), ascentM: n.optional(),
+    averageHr: n.positive().optional(), cadence: n.optional(),
+    modelWatts: n.positive().optional(), ef: n.positive().optional(),
+  }).optional(),
+});
 export const rideResult = z.object({
   distanceKm: opt,
   minutes: opt,
   ascentM: opt,
   activeKcal: opt,
+  training: rideTraining.optional(),
   description: z.string().trim().min(1).max(1000),
 });
 const ride = z

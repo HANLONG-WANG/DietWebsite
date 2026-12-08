@@ -2,7 +2,7 @@ import type { State } from "./types";
 import { cyclingEnergy, digestText, expenditure, rideTotals, sourceJson, totals, trend, usableDay } from "./model";
 
 import { dayPlan, plannedDeficit } from "./energy-plan";
-import { nutrition, ridingDay, ridingHistory } from "./report-analysis";
+import { nutrition, ridingDay, ridingHistory, rideIndex, structuredComparisons } from "./report-analysis";
 
 export function dailyInputs(s: State, day: string) {
   const record = s.days[day] ?? null;
@@ -14,7 +14,9 @@ export function dailyInputs(s: State, day: string) {
     cycling: rideTotals(record?.rides ?? []), cyclingEnergy: record ? cyclingEnergy(record) : null,
     expenditure: record ? expenditure(record) : null,
     nutrition: nutrition(record?.entries ?? []),
-    ridingDay: record ? ridingDay(record) : null,
+    ridingDay: record ? ridingDay(s,record) : null,
+    structuredComparisons: record ? structuredComparisons(s,record) : undefined,
+    rideIndex: record && record.rides?.some(r => !r.deleting) ? rideIndex(s,day) : undefined,
     ridingHistory: record?.rides?.some(r => !r.deleting) ? ridingHistory(s, day) : [],
     weightTrend: trend(s, day).slice(-7),
     deficit, fatEquivalentKg: deficit === null ? null : deficit / 7700 };

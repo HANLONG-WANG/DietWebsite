@@ -17,6 +17,14 @@ function object(properties: Record<string, unknown>, required = Object.keys(prop
   return { type: "object", properties, required, additionalProperties: false };
 }
 const dayField = { type: "string", format: "date" };
+const trainingSchema = object({
+  departure: {type:"string", pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+  temperatureC: {type:"number"}, averageHr: number, enteredZ4: {type:"boolean"}, relativeEffort: number,
+  intent: {type:"string",enum:["easy","pushed"]}, segment: object({
+    name: {type:"string",enum:["バーミヤンから関大前"]}, movingSeconds:number, distanceM:number,
+    ascentM:number, averageHr:number, cadence:number, modelWatts:number, ef:number,
+  }, ["name"]),
+}, []);
 const reviewFields = {
   id: uuid, sourceHash: string, title: { type: "string", minLength: 1, maxLength: 200 },
   sections: { type: "array", minItems: 1, maxItems: 10, items: object({
@@ -31,7 +39,7 @@ const tools = [
   { name: "get_ride", description: "按原日期、编号读取完整骑行原文、识别状态、指标和截图数量。", inputSchema: object({ day: dayField, id: uuid }) },
   { name: "read_ride_image", description: "读取骑行的一张原始截图，index 从 0 开始。", inputSchema: object({ day: dayField, id: uuid, index: { type: "integer", minimum: 0 } }) },
   { name: "complete_ride_recognition", description: "按原日期和编号保存骑行指标及摘要，未知指标填 null。", inputSchema: object({
-    day: dayField, id: uuid, result: object({ distanceKm: nutrient, minutes: nutrient, ascentM: nutrient, activeKcal: nutrient, description: { type: "string", minLength: 1, maxLength: 1000 } }),
+    day: dayField, id: uuid, result: object({ distanceKm: nutrient, minutes: nutrient, ascentM: nutrient, activeKcal: nutrient, training: trainingSchema, description: { type: "string", minLength: 1, maxLength: 1000 } }, ["distanceKm","minutes","ascentM","activeKcal","description"]),
   }) },
   { name: "list_daily_review_jobs", description: "列出需要生成或更新日报的日期，以及是否仍需等待识别。", inputSchema: object({}) },
   { name: "get_daily_review", description: "读取当日分析资料、可比骑行、来源指纹和该日历史报告。", inputSchema: object({ day: dayField }) },
