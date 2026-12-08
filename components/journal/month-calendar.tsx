@@ -58,10 +58,10 @@ export function MonthCalendar({
         aria-label={`${d}，${status}${weights.has(d) ? "，有称重" : ""}，${value}`}
         onClick={() => onSelect(d)}
       >
-        <span>
-          {Number(d.slice(-2))}{" "}
-          {day && <i className={day.complete ? "solid" : ""} />}{" "}
-          {weights.has(d) && <Scale size={12} />}
+        <span className="month-day-heading">
+          {Number(d.slice(-2))}
+          {day && <i className={day.complete ? "solid" : ""} aria-hidden="true" />}
+          {weights.has(d) && <Scale size={12} aria-hidden="true" />}
         </span>
         <small
           className={
@@ -110,7 +110,7 @@ export function MonthCalendar({
         {state.weights.filter((w) => w.date.startsWith(month)).length} 次
       </p>
       <small>
-        ● 已记全　○ 部分记录　秤表示称重。数字为缺口（kcal），负数为盈余，~
+        ● 已记全　○ 部分记录　<span className="month-weight-key"><Scale size={12} aria-hidden="true" /> 有称重记录</span>。数字为缺口（kcal），负数为盈余，~
         为暂估。累计缺口仅含已完成识别的记全日。
       </small>
     </section>
