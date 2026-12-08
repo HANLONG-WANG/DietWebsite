@@ -7,6 +7,7 @@ import { X, Trash2, Download, Upload, ShieldCheck, LogOut } from "lucide-react";
 import { type State, type Food, type Mode } from "@/lib/types";
 import { MODES } from "@/lib/data";
 import { today, round } from "@/lib/model";
+import { PlanSettings } from "@/components/editors/deficit-plan";
 import { backupSchema } from "@/lib/validation";
 import { Button, Field } from "@/components/ui-kit/primitives";
 export function SettingsPanel({
@@ -75,6 +76,7 @@ export function SettingsPanel({
           <p>个人资料、每周安排与常用食物。</p>
         </div>
       </div>
+      <PlanSettings state={s} save={onSetting} />
       <div className="two-columns settings-grid">
         <section className="card">
           <h2>身体与目标</h2>
@@ -176,7 +178,7 @@ export function SettingsPanel({
         <section className="card">
           <h2>默认一周安排</h2>
           <p className="quiet">
-            只影响尚未记录的日子和 PDF 预测。每天仍可以调整。
+            用于新日记的活动消耗估算。每天可按实际活动调整。
           </p>
           <div className="schedule">
             {s.profile.schedule.map((mode, i) => (

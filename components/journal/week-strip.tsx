@@ -17,6 +17,15 @@ export function HistoryStrip({
       {Array.from({ length: 7 }, (_, i) => addDays(start, i)).map((dt) => (
         <button
           disabled={dt > today()}
+          data-record={
+            state.days[dt]?.complete
+              ? "complete"
+              : state.days[dt]
+                ? "partial"
+                : "empty"
+          }
+          aria-label={dt + "，" + recordStatus(state.days[dt])}
+          aria-pressed={date === dt}
           className={date === dt ? "selected" : ""}
           key={dt}
           onClick={() => onSelect(dt)}

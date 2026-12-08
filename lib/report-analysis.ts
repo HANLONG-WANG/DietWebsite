@@ -1,4 +1,5 @@
-import { addDays, cyclingEnergy, expenditure, rideTotals, totals } from "./model";
+import { addDays, cyclingEnergy, expenditure, rideTotals, totals, usableDay, weekStats } from "./model";
+import { dayPlan } from "./energy-plan";
 import type { Day, Entry, State } from "./types";
 
 export function nutrition(entries: Entry[]) {
@@ -37,7 +38,7 @@ export function weekAnalysis(s: State, week: string) {
   const end = addDays(week, 6);
   const days = Object.values(s.days).filter(d => d.date >= week && d.date <= end)
     .sort((a, b) => a.date.localeCompare(b.date));
-  const complete = days.filter(d => d.complete && d.entries.length);
+  const complete = days.filter(d => usableDay(s,d));
   const rides = days.flatMap(activeRides);
   function intakeGroup(group: Day[]) {
     const nutrients = nutrition(group.flatMap(d => d.entries));
@@ -45,11 +46,11 @@ export function weekAnalysis(s: State, week: string) {
       averageKcal: nutrients.kcal === null ? null : nutrients.kcal / group.length };
   }
   const deficit = complete.length ? complete.reduce((sum, d) => sum + expenditure(d) - totals(d.entries).kcal, 0) : null;
-  return { week, end, recordedDays: days.length, completeIntake: intakeGroup(complete),
+  return { week, end, planComparison: weekStats(s,week).planComparison, recordedDays: days.length, completeIntake: intakeGroup(complete),
     withRecordedRides: intakeGroup(complete.filter(d => activeRides(d).length)),
     withoutRecordedRides: intakeGroup(complete.filter(d => !activeRides(d).length)),
     ridingDays: days.filter(d => activeRides(d).length).map(ridingDay), cycling: rideTotals(rides),
-    daily: days.map(d => ({ date: d.date, complete: d.complete, nutrition: nutrition(d.entries),
+    daily: days.map(d => ({ date: d.date, complete: d.complete, usable: usableDay(s,d), plan: dayPlan(s,d,expenditure(d)), nutrition: nutrition(d.entries),
       expenditure: expenditure(d), cyclingEnergy: cyclingEnergy(d), feeling: d.feeling, sleep: d.sleep })),
     deficit, fatEquivalentKg: deficit === null ? null : deficit / 7700,
   };

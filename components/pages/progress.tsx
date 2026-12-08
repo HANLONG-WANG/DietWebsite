@@ -21,6 +21,7 @@ import {
   currentWeight,
   trend,
   forecast,
+  forecastErrors,
 } from "@/lib/model";
 import { Button, Metric } from "@/components/ui-kit/primitives";
 export function Progress({
@@ -36,6 +37,7 @@ export function Progress({
 }) {
   const [range, setRange] = useState(90),
     f = forecast(s),
+    checks = forecastErrors(s),
     points = trend(s),
     current = currentWeight(s),
     start = addDays(today(), -range);
@@ -49,7 +51,7 @@ export function Progress({
     ["high", f.high],
   ] as const)
     for (const p of curve?.rows.filter(
-      (w) => w.date <= addDays(today(), range),
+      (w) => w.date >= start && w.date <= addDays(today(), range),
     ) ?? [])
       byDate.set(p.date, {
         ...byDate.get(p.date),
@@ -84,7 +86,7 @@ export function Progress({
       </div>
       <div className="metrics-grid">
         <Metric
-          label={points.length ? "当前趋势体重" : "PDF 起始参考"}
+          label={points.length ? "当前趋势体重" : "设置的起始体重"}
           value={current.toFixed(1)}
           unit="kg"
           detail={
@@ -106,13 +108,11 @@ export function Progress({
           detail={`目标低于 ${s.profile.target} kg`}
         />
         <Metric
-          label="近 28 天完整记录"
+          label="近 28 天可用于预测"
           value={f.recent}
           unit="天"
           detail={
-            f.recent < 7
-              ? "再积累一些，才能预测实际习惯"
-              : "已可估计近期习惯情景"
+            !f.actual ? "需 7 个有效日及近期称重" : "已可估计近期习惯情景"
           }
         />
       </div>
@@ -146,7 +146,8 @@ export function Progress({
             按最近习惯
           </span>
           <span>
-            <i style={{ background: "#9ba8a0" }} />按 PDF 计划
+            <i style={{ background: "#9ba8a0" }} />
+            按计划缺口
           </span>
         </div>
         <div className="chart">
@@ -186,7 +187,7 @@ export function Progress({
                     {
                       actual: "实测",
                       trend: "平滑趋势",
-                      plan: "PDF 计划",
+                      plan: "按计划缺口",
                       prediction: "最近习惯",
                       band: "情景范围",
                     } as Record<string, string>
@@ -247,14 +248,16 @@ export function Progress({
           <h2>什么时候接近目标？</h2>
           <p className="forecast-date">
             {!f.actual
-              ? "先积累 7 天完整记录"
+              ? "需 7 个有效饮食日及近期称重"
               : reached === 0
                 ? "趋势体重已低于目标"
-                : reached === null
+                : reached == null
                   ? "未来一年内暂无达标估计"
                   : lo != null && hi != null
                     ? `${addDays(today(), lo)} 至 ${addDays(today(), hi)}`
-                    : "目前无法给出稳定的达标区间"}
+                    : "中间情景约 " +
+                      addDays(today(), reached) +
+                      "，部分情景超过一年"}
           </p>
           <p className="quiet">
             {f.actual && reached != null && reached > 0
@@ -262,20 +265,18 @@ export function Progress({
               : "记录不足或长期缺口不明确时，不强行给出日期。"}
           </p>
           <p>
-            PDF 情景：
+            按计划缺口推算：
             {f.plan?.reached != null
-              ? `${addDays(today(), f.plan.reached)} 左右（初步情景）`
-              : s.profile.schedule.includes("rest")
-                ? "周安排含休息日，尚无该日完整食谱"
-                : "一年内未预测到达目标"}
-            。
+              ? addDays(today(), f.plan.reached) + " 左右"
+              : "当前计划尚无连续至目标的估计"}
+            。计划线按每天目标累计。
           </p>
         </section>
         <section className="card">
           <p className="eyebrow">BEHIND THE NUMBERS</p>
           <h2>预测依据</h2>
           <p>
-            基础代谢与活动消耗随预测体重逐日更新，按最近完整日的平均习惯与默认周计划分别模拟。
+            基础代谢与活动消耗随预测体重逐日更新，近期习惯用有效记录的实际摄入和活动估算。计划线按当日目标缺口折算体重变化。
           </p>
           <p className="quiet">
             校准：{f.correction.reason}。当前修正 {round(f.correction.value)}{" "}
@@ -289,8 +290,9 @@ export function Progress({
               生理模型；不模拟水分、糖原和身体组成的复杂变化，因此日期仅用于比较情景。
             </p>
             <p>
-              体重采用按实际测量间隔的指数平滑（7 天时间常数）。校准用最近 28
-              天内至少 6 次称重、21 个完整日、21 天称重跨度及区间 80%
+              历史体重按测量间隔平滑；预测起点和校准速度用近 28
+              天实际称重拟合。习惯预测至少需要两次相隔一周的称重，最近一次在过去七天内。校准用最近
+              28 天内至少 6 次称重、21 个完整日、21 天称重跨度及区间 80%
               完整率；偏差只取 35%，限制在 ±200 kcal／日。历史日不随新称重重算。
             </p>
             <a
@@ -303,6 +305,21 @@ export function Progress({
           </details>
         </section>
       </div>
+      <section className="card">
+        <h2>过去的预测偏差</h2>
+        <p className="quiet">
+          用当时已记录的饮食和称重推演，与随后称重趋势比较。近 90
+          天每周最多取一个终点。
+        </p>
+        {checks.map((check) => (
+          <p key={check.horizon}>
+            {check.horizon} 天预测 ·{" "}
+            {check.count > 0
+              ? `${check.count} 次可比较，平均绝对误差 ${check.mae!.toFixed(1)} kg，平均${check.bias! < 0 ? "低估" : "高估"} ${Math.abs(check.bias!).toFixed(1)} kg`
+              : "尚无可比较记录"}
+          </p>
+        ))}
+      </section>
       <section className="card">
         <div className="section-heading">
           <h2>每一次真实的称量</h2>

@@ -1,13 +1,15 @@
 import type { State } from "./types";
-import { cyclingEnergy, digestText, expenditure, rideTotals, sourceJson, totals, trend } from "./model";
+import { cyclingEnergy, digestText, expenditure, rideTotals, sourceJson, totals, trend, usableDay } from "./model";
 
+import { dayPlan, plannedDeficit } from "./energy-plan";
 import { nutrition, ridingDay, ridingHistory } from "./report-analysis";
 
 export function dailyInputs(s: State, day: string) {
   const record = s.days[day] ?? null;
   const intake = record?.entries.length ? totals(record.entries) : null;
-  const deficit = record?.complete && intake ? expenditure(record) - intake.kcal : null;
-  return { day, record, weight: s.weights.find(w => w.date === day) ?? null,
+  const deficit = record && usableDay(s, record) && intake ? expenditure(record) - intake.kcal : null;
+  const plan = record ? dayPlan(s,record,expenditure(record)) : null;
+  return { day, plannedDeficit: plan?.deficit ?? plannedDeficit(s,day), plannedIntake: plan?.intake ?? null, planSource: plan?.source ?? "unset", record, weight: s.weights.find(w => w.date === day) ?? null,
     target: s.profile.target, intake,
     cycling: rideTotals(record?.rides ?? []), cyclingEnergy: record ? cyclingEnergy(record) : null,
     expenditure: record ? expenditure(record) : null,
@@ -18,7 +20,8 @@ export function dailyInputs(s: State, day: string) {
     deficit, fatEquivalentKg: deficit === null ? null : deficit / 7700 };
 }
 export function dailyHash(s: State, day: string) {
-  const input = dailyInputs(s, day);
+  const { plannedDeficit: goal, plannedIntake, planSource, ...legacy } = dailyInputs(s,day);
+  const input = goal !== null && planSource !== "historical" ? { ...legacy, plannedDeficit: goal, plannedIntake } : legacy;
   const comparisonText = input.ridingHistory.flatMap(d => (s.days[d.date].rides ?? [])
     .filter(r => !r.deleting && r.text.length > 1000).map(r => r.text));
   return digestText(sourceJson({ input, comparisonText }));

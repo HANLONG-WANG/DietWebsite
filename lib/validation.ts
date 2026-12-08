@@ -91,7 +91,8 @@ export const daySchema = z.object({
   date,
   mode,
   rides: z.array(ride).optional(),
-  branch: z.enum(["fish", "pork"]),
+  branch: z.enum(["fish", "pork"]).optional(),
+  historicalIntake: n.nullable().optional(),
   entries: z.array(entry).max(200),
   complete: z.boolean(),
   activity: z.object({
@@ -105,7 +106,10 @@ export const daySchema = z.object({
   snapshot,
   updatedAt: z.string(),
 });
+export const deficitKcal = z.number().int().nonnegative().max(100000);
+export const deficitWeek = z.array(deficitKcal.nullable()).length(7);
 export const stateSchema = z.object({
+  plans: z.object({ weeks: z.record(date, deficitWeek), dates: z.record(date, deficitKcal) }).optional(),
   profile: z.object({
     height: z.number().min(100).max(250),
     age: z.number().min(18).max(120),

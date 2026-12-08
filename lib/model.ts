@@ -1,5 +1,14 @@
-import type { State, Day, Snapshot, Entry, Review, Ride, RideResult } from "./types";
-import { MODES, MODEL, template } from "./data";
+import type {
+  State,
+  Day,
+  Snapshot,
+  Entry,
+  Review,
+  Ride,
+  RideResult,
+} from "./types";
+import { MODES, MODEL } from "./data";
+import { dayPlan, plannedDeficit, weekday } from "./energy-plan";
 export const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Tokyo",
@@ -31,21 +40,37 @@ export const resting = (s: Snapshot) =>
   10 * s.weight + 6.25 * s.height - 5 * s.age + (s.sex === "male" ? 5 : -161);
 export function rideTotals(rides: Ride[]) {
   function metric(key: Exclude<keyof RideResult, "description">) {
-    const values = rides.flatMap(r => r.result?.[key] == null ? [] : [r.result[key]]);
-    return { total: values.length ? values.reduce((a, b) => a + b, 0) : null, count: values.length };
+    const values = rides.flatMap((r) =>
+      r.result?.[key] == null ? [] : [r.result[key]],
+    );
+    return {
+      total: values.length ? values.reduce((a, b) => a + b, 0) : null,
+      count: values.length,
+    };
   }
-  return { count: rides.length, pending: rides.filter(r => !r.result).length,
-    distanceKm: metric("distanceKm"), minutes: metric("minutes"), ascentM: metric("ascentM"), activeKcal: metric("activeKcal") };
+  return {
+    count: rides.length,
+    pending: rides.filter((r) => !r.result).length,
+    distanceKm: metric("distanceKm"),
+    minutes: metric("minutes"),
+    ascentM: metric("ascentM"),
+    activeKcal: metric("activeKcal"),
+  };
 }
 export function cyclingEnergy(day: Day, weight = day.snapshot.weight) {
   if (day.activity.cycling !== null)
-    return { source: "manual", kcal: day.activity.cycling * weight / 105 };
-  const rides = day.rides ?? [];
-  if (rides.length && rides.every(r => r.result?.activeKcal != null)) {
-    const kcal = rides.reduce((sum, r) => sum + r.result!.activeKcal!, 0);
-    return { source: "device", kcal: kcal * weight / day.snapshot.weight };
+    return { source: "manual", kcal: (day.activity.cycling * weight) / 105 };
+  const rides = (day.rides ?? []).filter((r) => !r.deleting);
+  if (rides.some((r) => r.result?.activeKcal != null)) {
+    const kcal = rides.reduce((sum, r) => sum + (r.result?.activeKcal ?? 0), 0);
+    return {
+      source: rides.every((r) => r.result?.activeKcal != null)
+        ? "device"
+        : "partial",
+      kcal: (kcal * weight) / day.snapshot.weight,
+    };
   }
-  return { source: "model", kcal: MODES[day.mode].cycling * weight / 105 };
+  return { source: "model", kcal: (MODES[day.mode].cycling * weight) / 105 };
 }
 export function expenditure(
   day: Day,
@@ -60,7 +85,8 @@ export function expenditure(
       : m.activity;
   return (
     resting({ ...day.snapshot, weight }) +
-    ((activity + day.activity.extra) * weight) / 105 + cycling.kcal +
+    ((activity + day.activity.extra) * weight) / 105 +
+    cycling.kcal +
     correction
   );
 }
@@ -81,12 +107,39 @@ export function trend(state: State, asOf = today()) {
 export function currentWeight(s: State, date = today()) {
   return trend(s, date).at(-1)?.trend ?? s.profile.initialWeight;
 }
+export function usableDay(s: State, d: Day) {
+  return (
+    d.complete &&
+    d.entries.length > 0 &&
+    !s.pendingFoodDays?.includes(d.date) &&
+    !(d.rides ?? []).some(
+      (r) =>
+        !r.deleting &&
+        (!r.result ||
+          (r.result.activeKcal === null && d.activity.cycling === null)),
+    )
+  );
+}
+
+// Fit against elapsed days so irregular weigh-in intervals retain their meaning.
+function weightFit(points: { date: string; kg: number }[], date: string) {
+  if (points.length < 2) return null;
+  const xs = points.map((p) => distance(date, p.date));
+  const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+  const meanY = points.reduce((sum, p) => sum + p.kg, 0) / points.length;
+  const spread = xs.reduce((sum, x) => sum + (x - meanX) ** 2, 0);
+  if (!spread) return null;
+  const slope =
+    points.reduce((sum, p, i) => sum + (xs[i] - meanX) * (p.kg - meanY), 0) /
+    spread;
+  return { slope, kg: meanY - slope * meanX };
+}
 export function calibration(s: State, asOf = today()) {
   if (!s.profile.calibration) return { value: 0, reason: "已关闭自动校准" };
   const start = addDays(asOf, -28);
   const weights = trend(s, asOf).filter((w) => w.date >= start);
   const days = Object.values(s.days).filter(
-    (d) => d.date >= start && d.date < asOf && d.complete,
+    (d) => d.date >= start && d.date < asOf && usableDay(s, d),
   );
   if (
     weights.length < 6 ||
@@ -111,7 +164,7 @@ export function calibration(s: State, asOf = today()) {
         n + expenditure(d, d.snapshot.weight, 0) - totals(d.entries).kcal,
       0,
     ) / selected.length;
-  const observed = ((first.trend - last.trend) * 7700) / span;
+  const observed = -weightFit(weights, asOf)!.slope * 7700;
   return {
     value: Math.max(-200, Math.min(200, (observed - estimated) * 0.35)),
     reason: "根据完整记录与体重趋势保守校准，调整上限 ±200 kcal／日",
@@ -121,7 +174,6 @@ export function makeDay(s: State, date: string): Day {
   return {
     date,
     mode: s.profile.schedule[(new Date(date + "T12:00Z").getUTCDay() + 6) % 7],
-    branch: "fish",
     entries: [],
     complete: false,
     activity: { cycling: null, workHours: null, extra: 0 },
@@ -139,78 +191,192 @@ export function makeDay(s: State, date: string): Day {
     updatedAt: new Date().toISOString(),
   };
 }
-export function forecast(s: State, asOf = today()) {
+function habits(s: State, asOf: string) {
   const recent = Object.values(s.days).filter(
-    (d) => d.complete && d.date >= addDays(asOf, -28) && d.date <= asOf,
+    (d) => usableDay(s, d) && d.date >= addDays(asOf, -27) && d.date <= asOf,
   );
-  const points = trend(s, asOf);
-  const actualReady = recent.length >= 7;
+  const points = trend(s, asOf).filter((w) => w.date >= addDays(asOf, -27));
+  const last = points.at(-1);
+  const anchored =
+    last &&
+    distance(last.date, asOf) <= 7 &&
+    points.length >= 2 &&
+    distance(points[0].date, last.date) >= 7;
+  const start = anchored ? weightFit(points, asOf)!.kg : currentWeight(s, asOf);
   const correction = calibration(s, asOf);
-  const start = currentWeight(s, asOf);
-  const base = makeDay(s, asOf);
-  function simulate(kind: "actual" | "plan", uncertainty = 0) {
-    let kg = start;
-    let reached: number | null = kg < s.profile.target ? 0 : null;
-    const rows: { date: string; kg: number }[] = [{ date: asOf, kg }];
-    for (let i = 1; i <= 365; i++) {
-      const date = addDays(asOf, i);
-      let burn = 0,
-        intake = 0;
-      if (kind === "actual") {
-        for (const d of recent) {
-          burn += expenditure({ ...d, snapshot: { ...base.snapshot, weight: d.snapshot.weight } }, kg, correction.value);
-          intake += totals(d.entries).kcal;
-        }
-        burn /= recent.length;
-        intake /= recent.length;
-      } else {
-        const mode =
-          s.profile.schedule[(new Date(date + "T12:00Z").getUTCDay() + 6) % 7];
-        if (mode === "rest") return null;
-        const d = { ...base, mode };
-        burn = expenditure(d, kg, correction.value);
-        intake = totals(template(mode)).kcal;
-      }
-      // Scenario model: expenditure changes daily with predicted weight; uncertainty is not a clinical confidence interval.
-      kg -= (burn * (1 + uncertainty) - intake) / 7700;
-      if (reached === null && kg < s.profile.target) reached = i;
-      if (i % 7 === 0 || i === 365) rows.push({ date, kg });
+  const uncertainty = recent.length >= 21 && points.length >= 6 ? 0.1 : 0.2;
+  // Each activity term is linear in body weight. Average its slope once per scenario.
+  const intake =
+    recent.reduce((sum, d) => sum + totals(d.entries).kcal, 0) /
+    (recent.length || 1);
+  const meanBurn = (kg: number) =>
+    recent.reduce(
+      (sum, d) =>
+        sum +
+        expenditure(
+          {
+            ...d,
+            snapshot: {
+              ...d.snapshot,
+              age: s.profile.age,
+              height: s.profile.height,
+              sex: s.profile.sex,
+            },
+          },
+          kg,
+          correction.value,
+        ),
+      0,
+    ) / (recent.length || 1);
+  const base = meanBurn(start),
+    slope = meanBurn(start + 1) - base;
+  function simulate(variation: number, horizon: number) {
+    if (!anchored || recent.length < 7) return null;
+    let kg = start,
+      reached: number | null = kg < s.profile.target ? 0 : null;
+    const rows = [{ date: asOf, kg }];
+    for (let i = 1; i <= horizon; i++) {
+      const burn = base + slope * (kg - start);
+      kg -= (burn * (1 + variation) - intake) / 7700;
+      if (kg < s.profile.target && reached === null) reached = i;
+      if (i % 7 === 0 || i === horizon)
+        rows.push({ date: addDays(asOf, i), kg });
     }
     return { rows, reached };
   }
-  const actual = actualReady ? simulate("actual") : null,
-    plan = simulate("plan");
-  const uncertainty = points.length >= 6 && recent.length >= 21 ? 0.1 : 0.2;
   return {
-    actual,
-    plan,
-    low: actualReady ? simulate("actual", uncertainty) : null,
-    high: actualReady ? simulate("actual", -uncertainty) : null,
-    recent: recent.length,
-    points: points.length,
+    simulate,
+    start,
     correction,
     uncertainty,
-    start,
+    recent: recent.length,
+    points: points.length,
+    anchored: Boolean(anchored),
   };
+}
+function planCurve(s: State, asOf: string) {
+  const first = [
+    ...Object.keys(s.plans?.weeks ?? {}),
+    ...Object.keys(s.plans?.dates ?? {}),
+  ]
+    .filter((d) => d <= asOf)
+    .sort()[0];
+  if (!first) return null;
+  // A missing daily target breaks the projection. Resume from the available trend at
+  // the next planned historical date; future days need an unbroken chain of targets.
+  let kg: number | null = null,
+    reached: number | null = null;
+  const rows: { date: string; kg: number }[] = [];
+  const finish = addDays(asOf, 365);
+  const base = makeDay(s, asOf);
+  for (let date = first; date <= finish; date = addDays(date, 1)) {
+    const deficit = plannedDeficit(s, date);
+    if (deficit === null) {
+      if (date >= asOf) break;
+      kg = null;
+      continue;
+    }
+    if (kg === null) {
+      kg = currentWeight(s, date);
+      rows.push({ date, kg });
+    }
+    if (date >= asOf) {
+      if (kg < s.profile.target) {
+        reached = distance(asOf, date);
+        break;
+      }
+      const activity = s.days[date] ?? {
+        ...base,
+        mode: s.profile.schedule[weekday(date)],
+      };
+      if (deficit >= expenditure(activity, kg)) break;
+    }
+    kg -= deficit / 7700;
+    if (date < finish) rows.push({ date: addDays(date, 1), kg });
+  }
+  return rows.length ? { rows, reached } : null;
+}
+export function forecast(s: State, asOf = today()) {
+  const { simulate, ...basis } = habits(s, asOf);
+  return {
+    ...basis,
+    plan: planCurve(s, asOf),
+    actual: simulate(0, 365),
+    low: simulate(basis.uncertainty, 365),
+    high: simulate(-basis.uncertainty, 365),
+  };
+}
+export function forecastErrors(s: State, asOf = today()) {
+  const history = trend(s, asOf);
+  const points = history.filter((p) => p.date >= addDays(asOf, -90)).reverse();
+  return [7, 28].map((horizon) => {
+    const errors: number[] = [];
+    let previous: string | undefined;
+    for (const end of points) {
+      if (previous && distance(end.date, previous) < 7) continue;
+      const baseline = addDays(end.date, -horizon);
+      const projected = habits(s, baseline).simulate(0, horizon)?.rows.at(-1);
+      if (!projected) continue;
+      // Assess against a trend fitted using only measurements through the end date.
+      const actual = weightFit(
+        history.filter(
+          (p) => p.date <= end.date && p.date >= addDays(end.date, -27),
+        ),
+        end.date,
+      );
+      if (!actual) continue;
+      errors.push(projected.kg - actual.kg);
+      previous = end.date;
+    }
+    return {
+      horizon,
+      count: errors.length,
+      mae: errors.length
+        ? errors.reduce((n, e) => n + Math.abs(e), 0) / errors.length
+        : null,
+      bias: errors.length
+        ? errors.reduce((n, e) => n + e, 0) / errors.length
+        : null,
+    };
+  });
 }
 export function weekStats(s: State, week: string) {
   const end = addDays(week, 6),
     days = Object.values(s.days).filter((d) => d.date >= week && d.date <= end),
-    complete = days.filter((d) => d.complete),
+    complete = days.filter((d) => usableDay(s, d)),
     weights = s.weights
       .filter((w) => w.date >= week && w.date <= end)
       .sort((a, b) => a.date.localeCompare(b.date));
+  const comparable = complete.flatMap((d) => {
+    const burn = expenditure(d),
+      plan = dayPlan(s, d, burn);
+    return plan.deficit === null
+      ? []
+      : [{ target: plan.deficit, actual: burn - totals(d.entries).kcal }];
+  });
   return {
+    planComparison: comparable.length
+      ? {
+          days: comparable.length,
+          planned: comparable.reduce((sum, d) => sum + d.target, 0),
+          actual: comparable.reduce((sum, d) => sum + d.actual, 0),
+        }
+      : null,
     week,
     end,
     days,
     complete,
     cycling: {
       daily: Array.from({ length: 7 }, (_, i) => {
-        const date = addDays(week, i), day = s.days[date];
-        return { date, ...rideTotals(day?.rides ?? []), energy: day ? cyclingEnergy(day) : null };
+        const date = addDays(week, i),
+          day = s.days[date];
+        return {
+          date,
+          ...rideTotals(day?.rides ?? []),
+          energy: day ? cyclingEnergy(day) : null,
+        };
       }),
-      totals: rideTotals(days.flatMap(d => d.rides ?? [])),
+      totals: rideTotals(days.flatMap((d) => d.rides ?? [])),
     },
     weights,
     avg: complete.length
@@ -232,25 +398,53 @@ export function weekPredictionComparison(s: State, week: string) {
   const last = weekStats(s, week).weights.at(-1);
   if (!last) return null;
   const baseline = addDays(last.date, -7);
-  if (!s.weights.some(w => w.date <= baseline)) return null;
-  const prediction = forecast(s, baseline).actual?.rows.find(row => row.date === last.date);
-  return prediction ? { baseline, date: last.date, projectedKg: prediction.kg,
-    measuredKg: last.kg, differenceKg: last.kg - prediction.kg } : null;
+  if (!s.weights.some((w) => w.date <= baseline)) return null;
+  const prediction = habits(s, baseline)
+    .simulate(0, 7)
+    ?.rows.find((row) => row.date === last.date);
+  return prediction
+    ? {
+        baseline,
+        date: last.date,
+        projectedKg: prediction.kg,
+        measuredKg: last.kg,
+        differenceKg: last.kg - prediction.kg,
+      }
+    : null;
 }
 // A validated import or day update may reorder object fields without changing the report.
 export function sourceJson(input: unknown) {
   return JSON.stringify(input, (_, value) =>
     value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
-      : value);
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]]),
+        )
+      : value,
+  );
 }
 export function sourceData(s: State, week: string) {
   const w = weekStats(s, week);
+  const dailyGoals = Array.from({ length: 7 }, (_, i) =>
+    plannedDeficit(s, addDays(week, i)),
+  );
+  const pending = (s.pendingFoodDays ?? [])
+    .filter((d) => d >= week && d <= w.end)
+    .sort();
   return sourceJson({
+    dailyGoals: dailyGoals.some((kcal) => kcal !== null)
+      ? dailyGoals
+      : undefined,
+    pending: pending.length ? pending : undefined,
     analysisVersion: 2,
     days: w.days.sort((a, b) => a.date.localeCompare(b.date)),
-    weights: s.weights.filter((x) => x.date <= w.end).sort((a,b) => a.date.localeCompare(b.date)),
-    contextDays: Object.values(s.days).filter((d) => d.date >= addDays(week, -35) && d.date <= w.end).sort((a,b) => a.date.localeCompare(b.date)),
+    weights: s.weights
+      .filter((x) => x.date <= w.end)
+      .sort((a, b) => a.date.localeCompare(b.date)),
+    contextDays: Object.values(s.days)
+      .filter((d) => d.date >= addDays(week, -35) && d.date <= w.end)
+      .sort((a, b) => a.date.localeCompare(b.date)),
     profile: s.profile,
   });
 }
@@ -291,16 +485,24 @@ export async function summary(s: State, week: string): Promise<Review> {
         text:
           w.avg === null
             ? "还没有完整日记录，暂不计算平均摄入和累计缺口。"
-            : `完整日平均摄入 ${round(w.avg)} kcal，已知蛋白质平均 ${round(w.protein!)} g${w.unknown ? "（部分营养未知）" : ""}。估计累计缺口 ${round(w.deficit)} kcal。${modes}。`,
+            : `完整日平均摄入 ${round(w.avg)} kcal，已知蛋白质平均 ${round(w.protein!)} g${w.unknown ? "（部分营养未知）" : ""}。估计累计缺口 ${round(w.deficit)} kcal。${w.planComparison ? `其中 ${w.planComparison.days} 个可比较日的计划缺口合计 ${round(w.planComparison.planned)} kcal，估计实际缺口 ${round(w.planComparison.actual)} kcal。` : ""}${modes}。`,
       },
       {
         title: "骑行记录",
         text: w.cycling.totals.count
-          ? [`本周记录 ${w.cycling.totals.count} 次骑行`,
-              ...(["distanceKm", "minutes", "ascentM"] as const).flatMap((key, i) => {
-                const metric = w.cycling.totals[key];
-                return metric.total === null ? [] : [`${metric.count} 次合计 ${Number(metric.total.toFixed(1))} ${["km", "分钟", "m 爬升"][i]}`];
-              })].join("，") + "。"
+          ? [
+              `本周记录 ${w.cycling.totals.count} 次骑行`,
+              ...(["distanceKm", "minutes", "ascentM"] as const).flatMap(
+                (key, i) => {
+                  const metric = w.cycling.totals[key];
+                  return metric.total === null
+                    ? []
+                    : [
+                        `${metric.count} 次合计 ${Number(metric.total.toFixed(1))} ${["km", "分钟", "m 爬升"][i]}`,
+                      ];
+                },
+              ),
+            ].join("，") + "。"
           : "本周没有上传骑行记录。",
       },
       {

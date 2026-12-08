@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { useDayPhotos } from "@/components/journal/photo-journal";
 import { type Day, type Entry, type Meal } from "@/lib/types";
-import { MEALS, template } from "@/lib/data";
+import { MEALS } from "@/lib/data";
 import {
   today,
   addDays,
@@ -152,9 +152,7 @@ function JournalShell({ userId }: { userId: string }) {
   const s = state,
     d = s.days[date] ?? makeDay(s, date),
     sum = totals(d.entries),
-    burn = expenditure(d),
-    plan = template(d.mode, d.branch),
-    planTotal = totals(plan).kcal;
+    burn = expenditure(d);
   function updateDay(fn: (d: Day) => Day, baseline = d) {
     for (const op of dayChanges(baseline, fn(baseline)))
       store.enqueue({ kind: "day", date, op });
@@ -277,12 +275,12 @@ function JournalShell({ userId }: { userId: string }) {
     if (id === "journal") setDate(today());
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  const dateNav = (
+  const dateNav = (onCalendar?: () => void, expanded = false) => (
     <div className="date-nav">
       <button aria-label="前一天" onClick={() => setDate(addDays(date, -1))}>
         <ChevronLeft size={18} />
       </button>
-      <label>
+      {onCalendar ? <button className="open-calendar" aria-expanded={expanded} aria-label={fmt(date) + "，打开月历"} onClick={onCalendar}><CalendarDays size={16}/>{fmt(date)}</button> : <label>
         <CalendarDays size={16} />
         <span>{fmt(date)}</span>
         <input
@@ -292,7 +290,7 @@ function JournalShell({ userId }: { userId: string }) {
           max={today()}
           onChange={(e) => e.target.value && setDate(e.target.value)}
         />
-      </label>
+      </label>}
       <button
         aria-label="后一天"
         disabled={date >= today()}
@@ -404,8 +402,6 @@ function JournalShell({ userId }: { userId: string }) {
               dateNav={dateNav}
               sum={sum}
               burn={burn}
-              plan={plan}
-              planTotal={planTotal}
               setDate={setDate}
               sendingRecognition={sendingRecognition}
               setSendingRecognition={setSendingRecognition}
@@ -454,7 +450,7 @@ function JournalShell({ userId }: { userId: string }) {
             <DailyReports
               state={s}
               date={date}
-              dateNav={dateNav}
+              dateNav={dateNav()}
               onSelect={setDate}
               loading={!photos.loaded}
               error={photos.listError}

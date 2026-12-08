@@ -1,5 +1,5 @@
 import type { Day, State, Weight } from "../types";
-import { makeDay } from "../model";
+import { makeDay, currentWeight, calibration, today } from "../model";
 import {
   applyDay,
   applySettings,
@@ -23,6 +23,11 @@ export function setWeight(s: State, date: string, weight: Weight | null) {
   s.weights = [...s.weights];
   if (weight) s.weights[index < 0 ? s.weights.length : index] = weight;
   else if (index >= 0) s.weights.splice(index, 1);
+  const day = s.days[date];
+  if (day && !day.complete && date === today()) {
+    s.days[date] = { ...day, snapshot: { ...day.snapshot, weight: currentWeight(s,date),
+      correction: calibration(s,date).value } };
+  }
 }
 export function replay(state: State, queue: Op[]) {
   const s = {

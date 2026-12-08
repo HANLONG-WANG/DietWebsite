@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { daySchema, entry, food, stateSchema } from "./validation";
+import {
+  daySchema,
+  entry,
+  food,
+  stateSchema,
+  date,
+  deficitKcal,
+  deficitWeek,
+} from "./validation";
+import { historicalIntake } from "./energy-plan";
 import { sourceJson } from "./model";
 import type { Day, State } from "./types";
 
@@ -89,6 +98,12 @@ export function applyDay(current: Day, op: DayOp) {
             : { add: [after], addFavorite: op.addFavorite },
         });
     }
+  if (
+    day.snapshot.model === "weight-adaptive-v1" &&
+    (day.mode !== current.mode || day.branch !== current.branch)
+  ) {
+    day.historicalIntake = historicalIntake(current);
+  }
   return { day, conflicts };
 }
 const profile = stateSchema.shape.profile.shape;
@@ -106,6 +121,16 @@ const profileFields = z
   .strict();
 const meal = stateSchema.shape.meals.element;
 export const settingsSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("plan.week"),
+    date,
+    ...pair(deficitWeek.nullable()).shape,
+  }),
+  z.object({
+    type: z.literal("plan.date"),
+    date,
+    ...pair(deficitKcal.nullable()).shape,
+  }),
   z.object({ type: z.literal("profile"), fields: profileFields }),
   z.object({
     type: z.literal("schedule"),
@@ -126,10 +151,32 @@ export const settingsSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("meal.delete"), before: meal }),
 ]);
 export type SettingsOp = z.infer<typeof settingsSchema>;
-type Settings = Pick<State, "profile" | "foods" | "meals">;
+type Settings = Pick<State, "profile" | "foods" | "meals" | "plans">;
 export function applySettings(s: Settings, op: SettingsOp) {
   const conflicts: { name: string; retry: SettingsOp }[] = [];
-  if (op.type === "profile") {
+  if (op.type === "plan.week" || op.type === "plan.date") {
+    const plans = s.plans ?? { weeks: {}, dates: {} };
+    const values = op.type === "plan.week" ? plans.weeks : plans.dates;
+    const current = values[op.date] ?? null;
+    if (equal(current, op.before)) {
+      if (op.type === "plan.week") {
+        const weeks = { ...plans.weeks };
+        if (op.after === null) delete weeks[op.date];
+        else weeks[op.date] = op.after;
+        s.plans = { ...plans, weeks };
+      } else {
+        const dates = { ...plans.dates };
+        if (op.after === null) delete dates[op.date];
+        else dates[op.date] = op.after;
+        s.plans = { ...plans, dates };
+      }
+    } else if (!equal(current, op.after)) {
+      conflicts.push({
+        name: "计划热量缺口",
+        retry: { ...op, before: current } as SettingsOp,
+      });
+    }
+  } else if (op.type === "profile") {
     for (const [key, { before, after }] of Object.entries(op.fields)) {
       const value = Reflect.get(s.profile, key);
       if (equal(value, before)) Reflect.set(s.profile, key, after);

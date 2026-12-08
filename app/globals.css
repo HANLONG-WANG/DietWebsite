@@ -2279,8 +2279,7 @@ details a {
 }
 @media(max-width:700px){.daily-grid>.summary-column{display:contents}.daily-grid>.food-column{grid-row:2}.daily-grid .mode-panel{grid-row:1}.daily-grid .weight-card{grid-row:3}}
 
-.meal-actions { flex-wrap: wrap; gap: 4px 14px; }
-.meal-actions > div { flex-wrap: wrap; }
+
 .meal-photos, .meal-photo-links, .meal-photos > span, .photo-selection-head {
   display: flex;
   align-items: center;
@@ -2345,7 +2344,7 @@ details a {
 .energy-excess { text-align: center; color: #91502c; font-weight: 600; }
 [data-sonner-toaster] { --normal-bg: #fafbf4; --normal-text: #34472f; --normal-border: #d6dfc9; }
 .energy-ring { background: conic-gradient(#b67743 var(--excess), transparent 0), conic-gradient(#81965b var(--progress), #e1e7d3 0); }
-.journal-tools { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+
 .month-calendar { margin: 12px 0; }
 .month-calendar header { display: flex; align-items: center; justify-content: space-between; }
 .month-calendar button { border: 0; background: transparent; color: inherit; }
@@ -2361,7 +2360,7 @@ details a {
   body { --small-text: 12px; }
   button { --small-text: 13px; font-size: 13px; }
   body input, body select, body textarea { font-size: 16px !important; min-width: 0; }
-  .meal-head, .meal-actions, .meal-actions > div, .meals-heading, .feeling-row { flex-wrap: wrap; }
+  .meals-heading, .feeling-row { flex-wrap: wrap; }
   .history-strip { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
   .history-strip button { min-width: 0; padding-inline: 0; }
   .history-strip small { font-size: 12px; }
@@ -2376,4 +2375,36 @@ details a {
   .month-calendar { padding: 12px; }
   .month-grid button > span { display: flex; align-items: center; justify-content: center; gap: 1px; }
   .month-grid small { font-size: 12px; }
+}
+
+.date-nav .open-calendar { display: flex; align-items: center; justify-content: center; gap: 8px; width: auto; flex: 1; min-height: 44px; padding-inline: 10px; }
+.meal-actions > div { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); width: 100%; gap: 8px; }
+.meal-actions .text-button { justify-content: center; min-height: 44px; white-space: nowrap; background: var(--bg); border-radius: 8px; }
+.meal-more { position: relative; }
+.meal-more summary { list-style: none; display: grid; place-items: center; cursor: pointer; min-width: 36px; min-height: 44px; }
+.meal-more summary::-webkit-details-marker { display: none; }
+.meal-more[open] button { position: absolute; right: 0; z-index: 2; min-height: 44px; padding: 8px 14px; white-space: nowrap; background: white; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px #23332215; }
+.recognition-actions,.energy-plan-detail { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.recognition-actions .primary { min-height: 44px; }
+.recognition-actions .primary:active { filter: brightness(.88); }
+.energy-plan-detail { grid-column: 1/-1; justify-content: space-between; font-size: 14px; color: var(--green); margin: 10px 0; }
+.deficit-settings { margin-bottom: 20px; }
+.weekday-goals { display: grid; grid-template-columns: repeat(auto-fit,minmax(95px,1fr)); gap: 10px; margin: 16px 0; }
+.date-override { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+.date-override summary { cursor: pointer; }
+.date-override .field,.plan-form .field { margin-block: 12px; }
+.plan-form p { margin: 8px 0 14px; }
+@media (max-width: 700px) {
+  .history-strip { gap: 4px; margin-bottom: 14px; }
+  .history-strip button { height: 58px; display: grid; align-content: center; gap: 3px; padding: 3px 0; line-height: 1.1; background: white; }
+  .history-strip button[data-record=complete] { background: #d8e7cd; }
+  .history-strip button[data-record=partial] { background: #f5e7c8; }
+  .history-strip button.selected { outline: 2px solid #526f46; outline-offset: -2px; }
+  .history-strip button span { color: #52614d; }
+  .history-strip button strong { margin: 0; font-size: 18px; }
+  .history-strip button small { display: none; }
+  .meal-actions { padding: 7px 12px; }
+  .meals-heading { row-gap: 8px; }
+  .energy-plan-detail { grid-column: 1/-1; grid-row: 6; }
+  .energy-card .complete-button { grid-row: auto; }
 }

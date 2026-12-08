@@ -3,7 +3,13 @@ import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import { defaultState } from "./data";
 import { hydrateDay, storeDay } from "./day-storage";
 import { changedLockedDay, lockedDayMessage } from "./day-lock";
-import { makeDay, sourceJson } from "./model";
+import {
+  makeDay,
+  sourceJson,
+  currentWeight,
+  today,
+  calibration,
+} from "./model";
 import type { Day, State, Weight } from "./types";
 
 export class HttpError extends Error {
@@ -19,9 +25,10 @@ const sql = (query: string, ...args: (string | number | null)[]) =>
   env.DB!.prepare(query).bind(...args);
 const singleton = "id='personal'";
 const revision = "(SELECT revision FROM journal WHERE " + singleton + ")";
-type Settings = Pick<State, "profile" | "foods" | "meals">;
-const settingsOf = ({ profile, foods, meals }: State): Settings => ({
+type Settings = Pick<State, "profile" | "foods" | "meals" | "plans">;
+const settingsOf = ({ profile, foods, meals, plans }: State): Settings => ({
   profile,
+  plans,
   foods,
   meals,
 });
@@ -66,16 +73,18 @@ export async function writeAuxiliary(
 }
 
 export async function load(owner: string | null) {
-  const [header, days, chunks, weights, daily, weekly] = await env.DB!.batch<
-    Record<string, unknown>
-  >([
-    headerQuery(),
-    sql("SELECT date,data FROM days"),
-    sql("SELECT id,body FROM ride_text_chunks ORDER BY id"),
-    sql("SELECT date,id,kg,note FROM weights ORDER BY rowid"),
-    sql("SELECT data FROM daily_reviews ORDER BY rowid"),
-    sql("SELECT data FROM weekly_reviews ORDER BY rowid"),
-  ]);
+  const [header, days, chunks, weights, daily, weekly, pending] =
+    await env.DB!.batch<Record<string, unknown>>([
+      headerQuery(),
+      sql("SELECT date,data FROM days"),
+      sql("SELECT id,body FROM ride_text_chunks ORDER BY id"),
+      sql("SELECT date,id,kg,note FROM weights ORDER BY rowid"),
+      sql("SELECT data FROM daily_reviews ORDER BY rowid"),
+      sql("SELECT data FROM weekly_reviews ORDER BY rowid"),
+      sql(
+        "SELECT DISTINCT day FROM food_photos WHERE completed_at IS NULL AND deleting=0",
+      ),
+    ]);
   const row = header.results[0] as Header | undefined;
   checkOwner(row, owner);
   if (!row) return { state: defaultState(), revision: 0 };
@@ -88,6 +97,7 @@ export async function load(owner: string | null) {
   }
   const state: State = {
     ...JSON.parse(row.payload),
+    pendingFoodDays: pending.results.map((r) => String(r.day)),
     days: Object.fromEntries(
       days.results.map((r) => [
         r.date,
@@ -240,66 +250,82 @@ export async function changeWeight(
   before: Weight | null,
   after: Weight | null,
 ) {
-  const condition = `EXISTS(SELECT 1 FROM journal WHERE id='personal' AND owner_id=?) AND
-    NOT EXISTS(SELECT 1 FROM days WHERE date=? AND json_extract(data,'$.complete')=1) AND
-    (EXISTS(SELECT 1 FROM weights WHERE date=? AND id=? AND kg=? AND note=?) OR (? IS NULL AND NOT EXISTS(SELECT 1 FROM weights WHERE date=?)))`;
-  const args = [
-    owner,
-    date,
-    date,
-    before?.id ?? null,
-    before?.kg ?? null,
-    before?.note ?? null,
-    before?.id ?? null,
-    date,
-  ];
-  const query = after
-    ? sql(
-        `INSERT INTO weights(date,id,kg,note) SELECT ?,?,?,? WHERE ${condition}
-    ON CONFLICT(date) DO UPDATE SET id=excluded.id,kg=excluded.kg,note=excluded.note`,
-        date,
-        after.id,
-        after.kg,
-        after.note,
-        ...args,
-      )
-    : sql(`DELETE FROM weights WHERE date=? AND ${condition}`, date, ...args);
-  const [, result, , head, day, weight] = await env.DB!.batch<
-    Record<string, unknown>
-  >([
-    initializeJournal(owner),
-    query,
-    bump("changes()=1"),
-    headerQuery(),
-    sql(
-      "SELECT json_extract(data,'$.complete') AS locked FROM days WHERE date=?",
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const basis = await load(owner);
+    basis.state.weights = basis.state.weights.filter((w) => w.date !== date);
+    if (after) basis.state.weights.push(after);
+    const condition = `${revision}=? AND EXISTS(SELECT 1 FROM journal WHERE id='personal' AND owner_id=?) AND
+      NOT EXISTS(SELECT 1 FROM days WHERE date=? AND json_extract(data,'$.complete')=1) AND
+      (EXISTS(SELECT 1 FROM weights WHERE date=? AND id=? AND kg=? AND note=?) OR (? IS NULL AND NOT EXISTS(SELECT 1 FROM weights WHERE date=?)))`;
+    const args = [
+      basis.revision,
+      owner,
       date,
-    ),
-    sql("SELECT date,id,kg,note FROM weights WHERE date=?", date),
-  ]);
-  checkOwner(head.results[0] as Header, owner);
-  const current = weight.results[0] as Weight | undefined;
-  if (!result.meta.changes) {
-    if (day.results[0]?.locked)
-      throw new HttpError(409, lockedDayMessage(date), {
-        locked: true,
-        weight: current ?? null,
-      });
-    if (
-      (after || current) &&
-      !(
-        current &&
-        after &&
-        current.id === after.id &&
-        current.kg === after.kg &&
-        current.note === after.note
+      date,
+      before?.id ?? null,
+      before?.kg ?? null,
+      before?.note ?? null,
+      before?.id ?? null,
+      date,
+    ];
+    const query = after
+      ? sql(
+          `INSERT INTO weights(date,id,kg,note) SELECT ?,?,?,? WHERE ${condition}
+      ON CONFLICT(date) DO UPDATE SET id=excluded.id,kg=excluded.kg,note=excluded.note`,
+          date,
+          after.id,
+          after.kg,
+          after.note,
+          ...args,
+        )
+      : sql(`DELETE FROM weights WHERE date=? AND ${condition}`, date, ...args);
+    const [, result, , , head, day, weight] = await env.DB!.batch<
+      Record<string, unknown>
+    >([
+      initializeJournal(owner),
+      query,
+      bump("changes()=1"),
+      sql(
+        `UPDATE days SET data=json_set(data,'$.snapshot.weight',?,'$.snapshot.correction',?),
+        version=${revision} WHERE changes()=1 AND date=? AND date=? AND json_extract(data,'$.complete')=0`,
+        currentWeight(basis.state, date),
+        calibration(basis.state, date).value,
+        date,
+        today(),
+      ),
+      headerQuery(),
+      sql(
+        "SELECT json_extract(data,'$.complete') AS locked FROM days WHERE date=?",
+        date,
+      ),
+      sql("SELECT date,id,kg,note FROM weights WHERE date=?", date),
+    ]);
+    checkOwner(head.results[0] as Header, owner);
+    const current = weight.results[0] as Weight | undefined;
+    if (!result.meta.changes) {
+      if (Number(head.results[0]?.revision) !== basis.revision) continue;
+      if (day.results[0]?.locked)
+        throw new HttpError(409, lockedDayMessage(date), {
+          locked: true,
+          weight: current ?? null,
+        });
+      if (
+        (after || current) &&
+        !(
+          current &&
+          after &&
+          current.id === after.id &&
+          current.kg === after.kg &&
+          current.note === after.note
+        )
       )
-    )
-      throw new HttpError(409, "称重记录已在其他设备修改", {
-        weight: current ?? null,
-      });
+        throw new HttpError(409, "称重记录已在其他设备修改", {
+          weight: current ?? null,
+        });
+    }
+    return current ?? null;
   }
-  return current ?? null;
+  throw retryError();
 }
 export async function insertReview(
   owner: string | null,

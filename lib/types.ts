@@ -53,7 +53,8 @@ export type Day = {
   rides?: Ride[];
   date: string;
   mode: Mode;
-  branch: "fish" | "pork";
+  branch?: "fish" | "pork";
+  historicalIntake?: number | null;
   entries: Entry[];
   complete: boolean;
   activity: { cycling: number | null; workHours: number | null; extra: number };
@@ -74,6 +75,9 @@ export type Review = {
   sections: { title: string; text: string }[];
 };
 export type State = {
+  plans?: { weeks: Record<string, (number | null)[]>; dates: Record<string, number> };
+  /** Runtime recognition state, excluded from backups and settings. */
+  pendingFoodDays?: string[];
   profile: Profile;
   days: Record<string, Day>;
   weights: Weight[];

@@ -1,4 +1,5 @@
 import type { Day, State } from "./types";
+import { plannedDeficit } from "./energy-plan";
 import { monday, sourceJson } from "./model";
 
 export const lockedDayMessage = (day: string) =>
@@ -14,6 +15,7 @@ export function changedLockedDay(current: State, next: State): string | undefine
   const locked = Object.values(current.days).filter(day => day.complete);
   for (const day of locked) {
     const after = next.days[day.date];
+    if (plannedDeficit(current,day.date) !== plannedDeficit(next,day.date)) return day.date;
     if (!after || sourceJson(protectedDay(day)) !== sourceJson(protectedDay(after))) return day.date;
   }
   const dates = new Set(locked.map(day => day.date));

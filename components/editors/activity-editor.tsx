@@ -45,7 +45,7 @@ export function ActivityEditor({
           />
         </Field>
         {day.mode === "double" && (
-          <Field label="或填写实际骑行分钟（按 PDF 4 小时估算）">
+          <Field label="或填写实际骑行分钟（按日程骑行时长估算）">
             <input
               type="number"
               min="0"
@@ -82,7 +82,7 @@ export function ActivityEditor({
         <p className="quiet">
           当天计入骑行 {round(cyclingEnergy(day).kcal)} kcal（
           {
-            { device: "设备活动热量", manual: "手动调整", model: "日程默认" }[
+            { device: "设备活动热量", partial: "仅合计已有设备热量，部分趟次待补", manual: "手动调整", model: "日程默认" }[
               cyclingEnergy(day).source
             ]
           }

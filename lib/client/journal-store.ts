@@ -10,7 +10,7 @@ import type { Conflict, SettingsOp } from "../journal-ops";
 type Full = { state: State; pendingDays: string[] };
 type Result = {
   day?: Day;
-  settings?: Pick<State, "foods" | "meals" | "profile">;
+  settings?: Pick<State, "foods" | "meals" | "profile" | "plans">;
   weight?: Weight | null;
   conflicts?: (Conflict | { name: string; retry: SettingsOp })[];
   locked?: boolean;
@@ -33,7 +33,7 @@ const initial: Snapshot = {
 const labels: Record<string, string> = {
   note: "备注",
   mode: "日程",
-  branch: "食谱",
+  branch: "历史记录选项",
   sleep: "睡眠",
   feeling: "感受",
   cycling: "骑行",
@@ -73,7 +73,7 @@ class JournalStore {
   private emit(error = "") {
     const q = this.queue();
     this.snapshot = {
-      state: this.confirmed ? replay(this.confirmed.state, q) : null,
+      state: this.confirmed ? replay({ ...this.confirmed.state, pendingFoodDays: this.confirmed.pendingDays }, q) : null,
       pendingDays: this.confirmed?.pendingDays ?? [],
       count: q.length,
       status: !this.confirmed

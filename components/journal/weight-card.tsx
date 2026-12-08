@@ -8,6 +8,7 @@ export function WeightCard({
   weightModal,
   navigate,
 }: Pick<JournalProps, "s" | "d" | "weightModal" | "navigate">) {
+  const measured = trend(s,d.date).at(-1);
   return (
     <section className="weight-card">
       <div className="section-heading">
@@ -17,7 +18,7 @@ export function WeightCard({
         </div>
       </div>
       <div className="weight-number">
-        {(trend(s).at(-1)?.kg ?? s.profile.initialWeight).toFixed(1)}
+        {(measured?.kg ?? s.profile.initialWeight).toFixed(1)}
         <span>kg</span>
         <button
           className="round-add"
@@ -29,14 +30,14 @@ export function WeightCard({
         </button>
       </div>
       <p>
-        {trend(s).at(-1)
-          ? `${trend(s).at(-1)!.date} · 最近一次实测`
-          : `${s.profile.startDate} · PDF 起始参考，待称重`}
+        {measured
+          ? `${measured.date} · 最近一次实测`
+          : `${s.profile.startDate} · 设置的起始体重，待称重`}
       </p>
       <div className="weight-track">
         <i
           style={{
-            width: `${Math.max(0, Math.min(100, ((s.profile.initialWeight - currentWeight(s)) / (s.profile.initialWeight - s.profile.target)) * 100))}%`,
+            width: `${Math.max(0, Math.min(100, ((s.profile.initialWeight - currentWeight(s,d.date)) / (s.profile.initialWeight - s.profile.target || 1)) * 100))}%`,
           }}
         />
       </div>

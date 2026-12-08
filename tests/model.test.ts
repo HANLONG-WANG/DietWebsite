@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultState, template, scaleFood } from "../lib/data";
+import { defaultState, scaleFood } from "../lib/data";
 import {
   totals,
   makeDay,
@@ -17,18 +17,28 @@ import {
 import { changedLockedDay } from "../lib/day-lock";
 import { dailyHash } from "../lib/daily-report";
 import { backupSchema } from "../lib/validation";
-test("all PDF templates match published energy totals including both lunches", () => {
-  for (const [mode, branch, kcal] of [
-    ["cycle", "fish", 1603],
-    ["double", "fish", 2025],
-    ["double", "pork", 2075],
-    ["transit", "fish", 1482],
-    ["yamato", "fish", 1458],
-  ] as const)
-    assert.equal(totals(template(mode, branch)).kcal, kcal);
+import { food } from "./sample-food";
+import { dayPlan, plannedDeficit } from "../lib/energy-plan";
+import { applySettings } from "../lib/journal-ops";
+test("weekly goals take effect by date; one-day overrides and zero survive import", async () => {
+  const s = defaultState(), old = makeDay(s,"2026-11-02");
+  old.snapshot.model = "weight-adaptive-v1";
+  old.mode = "double"; old.branch = "pork"; s.days[old.date] = old;
+  const hash = await dailyHash(s,old.date);
+  const week = [200,500,300,400,0,200,300];
+  applySettings(s,{type:"plan.week",date:"2026-11-09",before:null,after:week});
+  applySettings(s,{type:"plan.date",date:"2026-11-17",before:null,after:0});
+  applySettings(s,{type:"plan.week",date:"2026-11-18",before:null,after:week.map(() => 150)});
+  assert.equal(dayPlan(s,old,3000).intake,2075);
+  assert.equal(await dailyHash(s,old.date),hash);
+  for (const [date,value] of [["2026-11-10",500],["2026-11-13",0],["2026-11-17",0],["2026-11-24",150]] as const)
+    assert.equal(plannedDeficit(s,date),value);
+  assert.equal(backupSchema.parse({state:s,revision:0}).state.plans?.dates["2026-11-17"],0);
+  applySettings(s,{type:"plan.date",date:"2026-11-17",before:0,after:null});
+  assert.equal(plannedDeficit(s,"2026-11-17"),500);
 });
 test("unknown macros remain unknown and scaled servings preserve them", () => {
-  const f = { ...template("cycle")[0], quantity: 1, kcal: 80, protein: null };
+  const f = { ...food, quantity: 1, kcal: 80, protein: null };
   assert.equal(scaleFood(f, 2).protein, null);
   assert.equal(scaleFood(f, 2).kcal, 160);
   assert.equal(totals([{ ...f, meal: "lunch" }]).unknown, true);
@@ -61,7 +71,7 @@ test("activity replacement does not double count and historical snapshot stays f
 test("partial days are excluded from weekly deficit and forecast", () => {
   const s = defaultState(),
     d = makeDay(s, "2026-11-02");
-  d.entries = template("cycle");
+  d.entries = [food];
   s.days[d.date] = d;
   assert.equal(weekStats(s, "2026-11-02").avg, null);
   assert.equal(forecast(s, "2026-11-09").actual, null);
@@ -71,11 +81,16 @@ test("future expenditure adapts as weight declines; target is strict below", () 
   const s = defaultState();
   for (let i = 0; i < 14; i++) {
     const d = makeDay(s, addDays("2026-10-26", i));
-    d.entries = template(d.mode);
+    d.entries = [food];
     d.complete = true;
     s.days[d.date] = d;
   }
+  assert.equal(forecast(s,"2026-11-09").actual,null);
+  s.weights = ["2026-11-01","2026-11-08"].map(date => ({date,id:date,kg:105,note:""}));
+  s.pendingFoodDays = ["2026-11-02"];
+  s.days["2026-11-03"].entries = [];
   const f = forecast(s, "2026-11-09");
+  assert.equal(f.recent,12);
   assert(f.actual);
   const p = f.actual.rows;
   const early = p[0].kg - p[1].kg,
@@ -112,7 +127,7 @@ test("ride energy uses one source and weekly metrics distinguish unknown from ze
   s.days[d.date] = d;
   assert.deepEqual(cyclingEnergy(d), { source: "device", kcal: 370 });
   d.rides.push({ ...ride, id: crypto.randomUUID(), result: null });
-  assert.equal(cyclingEnergy(d).source, "model");
+  assert.deepEqual(cyclingEnergy(d), {source:"partial",kcal:370});
   d.activity.cycling = 600;
   assert.deepEqual(cyclingEnergy(d), { source: "manual", kcal: 480 });
   const w = weekStats(s, d.date).cycling.totals;
@@ -147,7 +162,7 @@ test("locked dates survive browser saves and imports while rides remain editable
   next.weights = [];
   assert.equal(changedLockedDay(state, next), date);
   next.weights = state.weights;
-  next.days[date].entries = template("cycle");
+  next.days[date].entries = [food];
   assert.equal(changedLockedDay(state, next), date);
 });
 
@@ -159,7 +174,7 @@ test("analysis compares prior ride dates and preserves incomplete nutrition", as
     const d = s.days[day] = makeDay(s, day);
     d.rides = [{ id: crypto.randomUUID(), imageCount: 0, imageSet: crypto.randomUUID(), text: "通勤",
       result: { distanceKm: 20, minutes: 60, activeKcal: 330, ascentM: null, description: "同路段" } }];
-    d.entries = [{ ...template("cycle")[0], protein: 20, fat: 10, carbs: 30 }];
+    d.entries = [{ ...food, protein: 20, fat: 10, carbs: 30 }];
     d.complete = day !== "2026-11-10";
   }
   const daily = dailyInputs(s, date);

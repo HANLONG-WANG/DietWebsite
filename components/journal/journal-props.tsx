@@ -8,11 +8,9 @@ export type JournalProps = {
   s: State;
   d: Day;
   date: string;
-  dateNav: ReactNode;
+  dateNav: (open: () => void, expanded: boolean) => ReactNode;
   sum: ReturnType<typeof totals>;
   burn: number;
-  plan: Entry[];
-  planTotal: number;
   setDate: (date: string) => void;
   sendingRecognition: boolean;
   setSendingRecognition: (value: boolean) => void;

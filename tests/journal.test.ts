@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultState, template } from "../lib/data";
+import { defaultState } from "../lib/data";
 import { makeDay } from "../lib/model";
 import { applyDay, Locked } from "../lib/journal-ops";
 import { storeDay, hydrateDay } from "../lib/day-storage";
 const day = makeDay(defaultState(), "2026-10-19");
-const [food] = template("cycle", "fish");
+import { food } from "./sample-food";
 test("日操作按编号幂等，保留识别条目", () => {
   const photo = { ...food, id: "photo-test-0" };
   const added = applyDay({ ...day, entries: [photo] }, { add: [food] }).day;

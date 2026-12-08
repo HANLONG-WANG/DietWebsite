@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Scale } from "lucide-react";
 import type { State, Day } from "@/lib/types";
-import { addDays, monday, today, expenditure, totals } from "@/lib/model";
+import { addDays, monday, today, expenditure, totals, usableDay } from "@/lib/model";
 export function recordStatus(day?: Day) {
   return day?.complete ? "已记全" : day ? "部分记录" : "未记录";
 }
@@ -79,6 +79,7 @@ export function MonthCalendar({
   }
   return (
     <section className="card month-calendar">
+      {date !== today() && <button className="text-button" onClick={() => onSelect(today())}>回到今天</button>}
       <header>
         <button aria-label="上个月" onClick={() => setMonth(shift(month, -1))}>
           <ChevronLeft />
@@ -103,7 +104,7 @@ export function MonthCalendar({
       <p>
         已记全 {complete.length} 天 · 已记全日累计缺口{" "}
         {complete
-          .filter((d) => !pending.has(d.date))
+          .filter((d) => !pending.has(d.date) && usableDay(state,d))
           .reduce((n, d) => n + deficit(d), 0)}{" "}
         kcal · 称重{" "}
         {state.weights.filter((w) => w.date.startsWith(month)).length} 次

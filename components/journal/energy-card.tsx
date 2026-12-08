@@ -2,22 +2,38 @@
 import { useDialogs } from "@/components/ui-kit/dialogs";
 import { dayLabel } from "./display";
 import { CheckCheck } from "lucide-react";
-import { round } from "@/lib/model";
+import { dayPlan } from "@/lib/energy-plan";
+import { DatePlanEditor } from "@/components/editors/deficit-plan";
+import { round, today, usableDay } from "@/lib/model";
 import { type JournalProps } from "@/components/journal/journal-props";
 export function EnergyCard({
   d,
   sum,
   burn,
-  planTotal,
+  s,
+  change,
+  setModal,
+  close,
   deletingPhoto,
   setDayComplete,
 }: Pick<
   JournalProps,
-  "d" | "sum" | "burn" | "planTotal" | "deletingPhoto" | "setDayComplete"
+  | "d"
+  | "sum"
+  | "burn"
+  | "s"
+  | "change"
+  | "setModal"
+  | "close"
+  | "deletingPhoto"
+  | "setDayComplete"
 >) {
   const { confirm } = useDialogs();
-  const reference = planTotal || burn,
-    excess = round(sum.kcal - reference);
+  const plan = dayPlan(s, d, burn),
+    reference = plan.intake;
+  const final = usableDay(s, d);
+  const remaining = reference === null ? null : round(reference - sum.kcal);
+  const ratio = reference !== null && reference > 0 ? sum.kcal / reference : 0;
   return (
     <section className="energy-card">
       <div className="section-heading">
@@ -31,8 +47,8 @@ export function EnergyCard({
           className="energy-ring"
           style={
             {
-              "--excess": `${Math.min(100, Math.max(0, (sum.kcal / reference - 1) * 100))}%`,
-              "--progress": `${Math.min(100, planTotal ? (sum.kcal / planTotal) * 100 : (sum.kcal / burn) * 100)}%`,
+              "--excess": `${Math.min(100, Math.max(0, (ratio - 1) * 100))}%`,
+              "--progress": `${Math.min(100, ratio * 100)}%`,
             } as React.CSSProperties
           }
         >
@@ -42,18 +58,19 @@ export function EnergyCard({
             <small>kcal</small>
           </div>
         </div>
-        {excess > 0 && (
-          <p className="energy-excess">
-            超出{planTotal ? "参考" : "消耗"} +{excess} kcal
-          </p>
-        )}
       </div>
       <div className="energy-legend">
-        <i />
-        实际摄入<span>／</span>
-        {planTotal
-          ? `食谱参考 ${round(planTotal)} kcal`
-          : `对照总消耗 ${round(burn)} kcal`}
+        {reference === null
+          ? "尚未设置计划"
+          : reference <= 0
+            ? "计划缺口已达到或超过估计消耗"
+            : (plan.source === "historical-burn"
+                ? "当时对照总消耗 "
+                : plan.source === "historical"
+                  ? "当时参考摄入 "
+                  : "计划摄入 ") +
+              round(reference).toLocaleString() +
+              " kcal"}
       </div>
       <div className="nutrients">
         {[
@@ -95,20 +112,55 @@ export function EnergyCard({
           </strong>
         </div>
         <div>
-          <span>{d.complete ? "当天估计缺口" : "暂计差额"}</span>
+          <span>{final ? "当天估计缺口" : "计划缺口"}</span>
           <strong className="green">
-            {d.entries.length || d.complete
+            {final
               ? round(burn - sum.kcal).toLocaleString()
-              : "—"}{" "}
+              : plan.deficit === null
+                ? "—"
+                : round(plan.deficit).toLocaleString()}{" "}
             <small>kcal</small>
           </strong>
         </div>
       </div>
-      <p className="energy-note">
-        {d.complete
-          ? "消耗为估计值；缺口越大并不代表越好。"
-          : "还没记完的一天，不用急着判断缺口。"}
-      </p>
+      <div className="energy-plan-detail">
+        <span>
+          {plan.source === "historical-burn"
+            ? "当时未设置缺口目标。"
+            : remaining === null
+              ? "设置周计划后可查看摄入差额。"
+              : final
+                ? `${plan.source === "historical" ? "当时参考缺口" : "计划缺口"} ${round(plan.deficit!)} kcal · ${remaining === 0 ? "与计划相符" : remaining > 0 ? "缺口高于计划 " + remaining + " kcal" : "缺口距计划还差 " + -remaining + " kcal"}`
+                : remaining < 0
+                  ? `已超出摄入计划 ${-remaining} kcal`
+                  : `剩余计划摄入 ${remaining} kcal`}
+        </span>
+        {d.date === today() && (
+          <button
+            className="text-button"
+            onClick={() =>
+              setModal(
+                <div className="modal-body">
+                  <h2>仅调整这一天</h2>
+                  <DatePlanEditor
+                    state={s}
+                    save={change}
+                    date={d.date}
+                    close={close}
+                  />
+                </div>,
+              )
+            }
+          >
+            仅调整这一天
+          </button>
+        )}
+      </div>
+      {d.complete && !final && (
+        <p className="energy-note">
+          摄入或活动资料尚未齐全，暂不评估当天缺口。
+        </p>
+      )}
       <button
         className={d.complete ? "complete-button done" : "complete-button"}
         disabled={deletingPhoto}
@@ -127,7 +179,7 @@ export function EnergyCard({
         }}
       >
         <CheckCheck size={17} />
-        {d.complete ? "已记全 · 点击重新编辑" : dayLabel(d.date) + "记全了"}
+        {d.complete ? "已记全 · 点击重新编辑" : "标记为已记全"}
       </button>
       {d.complete && (
         <p className="quiet">

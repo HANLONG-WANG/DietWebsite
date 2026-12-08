@@ -104,6 +104,7 @@ export function Reviews({
         />
         <Metric label="本周称重" value={w.weights.length} unit="次" />
       </div>
+      {w.planComparison && <p className="card">可比较的 {w.planComparison.days} 天 · 计划累计缺口 {round(w.planComparison.planned)} kcal · 估计实际缺口 {round(w.planComparison.actual)} kcal</p>}
       <div className="weekly-status">
         <NotebookPen size={22} />
         <div>

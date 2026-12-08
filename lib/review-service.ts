@@ -10,7 +10,7 @@ import {
   weekStats,
   weekPredictionComparison,
   trend,
-  forecast,
+  forecast, forecastErrors,
   addDays,
   today,
 } from "./model";
@@ -101,6 +101,7 @@ export async function weeklyReports(owner: string | null, week: string | null) {
     previousWeek: weekAnalysis(state, addDays(week, -7)),
     trend: trend(state, asOf),
     forecast: forecast(state, asOf),
+    forecastErrors: forecastErrors(state,asOf),
     predictionComparison: weekPredictionComparison(state, week),
     profile: state.profile,
     sourceHash: await sourceHash(state, week),
