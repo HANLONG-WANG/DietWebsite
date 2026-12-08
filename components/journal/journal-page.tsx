@@ -82,7 +82,7 @@ export function JournalPage({
             <div>
               <span className="step">02</span>
               <h2>{dayLabel(date)}吃了什么</h2>
-              <span className="tag">{d.entries.length} 项记录</span>
+              <span className="tag">{d.entries.length} 项<span className="count-suffix">记录</span></span>
             </div>
             <div className="recognition-actions">
               <Button

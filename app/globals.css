@@ -1803,9 +1803,6 @@ details a {
     font-size: var(--small-text, 8px);
     padding: 2px 6px;
   }
-  .meals-heading > .text-button {
-    font-size: var(--small-text, 10px);
-  }
   .section-heading {
     gap: 6px;
   }
@@ -2339,7 +2336,7 @@ details a {
   body { --small-text: 12px; }
   button { --small-text: 13px; font-size: 13px; }
   body input, body select, body textarea { font-size: 16px !important; min-width: 0; }
-  .meals-heading, .feeling-row { flex-wrap: wrap; }
+  .feeling-row { flex-wrap: wrap; }
   .history-strip { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
   .history-strip button { min-width: 0; padding-inline: 0; }
   .history-strip small { font-size: 12px; }
@@ -2383,6 +2380,35 @@ details a {
   .history-strip button strong { margin: 0; font-size: 18px; }
   .history-strip button small { display: none; }
   .meal-actions { padding: 7px 12px; }
-  .meals-heading { row-gap: 8px; }
+  .meals-heading { min-height: 36px; margin-bottom: 10px; white-space: nowrap; }
+  .meals-heading > div { gap: 5px; }
+  .meals-heading .recognition-actions { flex-wrap: nowrap; flex-shrink: 0; gap: 8px; }
+  .recognition-actions .primary {
+    min-height: 28px;
+    padding: 3px 7px;
+    gap: 4px;
+    border-color: #cfdbc7;
+    background: #edf2e7;
+    color: #425f39;
+    font-size: 13px;
+  }
+  .recognition-actions .primary:hover { background: #e4ecdc; }
+  .recognition-actions .text-button { gap: 3px; font-size: 13px; }
+  .recognition-actions svg { width: 14px; height: 14px; }
+  .recognition-actions button { position: relative; }
+  .recognition-actions button::after { content: ""; position: absolute; inset: -7px 0; }
   .energy-card .complete-button { grid-row: auto; }
+}
+
+@media (max-width: 420px) {
+  .meals-heading .step { display: none; }
+}
+@media (max-width: 380px) {
+  .meals-heading .count-suffix { display: none; }
+  .meals-heading .tag { padding-inline: 2px; background: transparent; }
+}
+@media (max-width: 360px) {
+  .recognition-actions svg { display: none; }
+  .meals-heading, .meals-heading > div, .meals-heading .recognition-actions { gap: 3px; }
+  .recognition-actions .primary { padding-inline: 5px; }
 }
