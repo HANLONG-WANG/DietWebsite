@@ -82,7 +82,7 @@ h3 {
   font-weight: 600;
 }
 small {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   font-weight: 400;
 }
 svg {
@@ -123,13 +123,13 @@ svg {
 }
 .brand small {
   display: block;
-  font-size: 8px;
+  font-size: var(--small-text, 8px);
   letter-spacing: 2px;
   color: #6f846d;
   margin-top: -4px;
 }
 .nav-caption {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   letter-spacing: 1.5px;
   color: #929b8d;
   margin: 0 12px 18px;
@@ -154,7 +154,7 @@ svg {
 }
 .sidebar nav small {
   display: block;
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   letter-spacing: 0.3px;
   color: #99a08f;
 }
@@ -196,7 +196,7 @@ svg {
   right: -50px;
 }
 .goal-card .eyebrow {
-  font-size: 8px;
+  font-size: var(--small-text, 8px);
   letter-spacing: 1.5px;
 }
 .goal-card p {
@@ -209,7 +209,7 @@ svg {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #809071;
 }
 .goal-card strong {
@@ -221,7 +221,7 @@ svg {
   display: flex;
   gap: 12px;
   padding: 24px 9px;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   color: #7c8675;
 }
 .private {
@@ -230,7 +230,7 @@ svg {
   color: #8a9584;
   display: flex;
   gap: 8px;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
 }
 .private a {
   margin-left: auto;
@@ -250,7 +250,7 @@ svg {
   background: #fafbf7;
 }
 .breadcrumb {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #778570;
 }
 .breadcrumb span {
@@ -258,7 +258,7 @@ svg {
   color: #c0c7b8;
 }
 .save-status {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #7b8b72;
   display: flex;
   gap: 6px;
@@ -286,7 +286,7 @@ svg {
   margin: 0 0 30px;
 }
 .eyebrow {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   letter-spacing: 2px;
   font-weight: 600;
   color: #8c9a79;
@@ -295,7 +295,7 @@ svg {
   margin: 9px 0;
 }
 .page-heading p:not(.eyebrow) {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   color: #8a9183;
 }
 .date-nav {
@@ -319,7 +319,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   padding: 0 5px;
   cursor: pointer;
 }
@@ -351,7 +351,7 @@ svg {
 .step {
   display: grid;
   place-items: center;
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #8a9b74;
   background: #f0f3e9;
   border: 1px solid #e4e9d9;
@@ -362,7 +362,7 @@ svg {
 .quiet,
 .muted {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
 }
 .mode-panel {
   background: #fff;
@@ -410,7 +410,7 @@ svg {
   justify-content: center;
   gap: 8px;
   padding: 14px 5px;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #7f8a76;
   position: relative;
   white-space: nowrap;
@@ -430,7 +430,7 @@ svg {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #929a87;
 }
 .text-button {
@@ -438,7 +438,7 @@ svg {
   gap: 5px;
   align-items: center;
   color: #647c50;
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   padding: 3px 0;
 }
 .text-button:hover {
@@ -461,7 +461,7 @@ svg {
 }
 .tag {
   padding: 3px 8px;
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   background: #f1f4eb;
   color: #8b967b;
   border-radius: 4px;
@@ -506,7 +506,7 @@ svg {
   font-size: 14px;
 }
 .meal-head p {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #99a18f;
   margin-top: 3px;
 }
@@ -516,7 +516,7 @@ svg {
   font-weight: 500;
 }
 .meal-head > strong small {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #9aa28f;
 }
 .template-preview {
@@ -525,11 +525,11 @@ svg {
   background: #fafbf7;
   border-radius: 7px;
   color: #879079;
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
 }
 .template-preview span {
   display: block;
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #a2a78f;
   margin-top: 6px;
 }
@@ -549,7 +549,7 @@ svg {
   display: flex;
   gap: 5px;
   align-items: center;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #6e8257;
   background: #f0f4e7;
   border-radius: 5px;
@@ -572,15 +572,15 @@ svg {
 }
 .food-row > button:first-child > span {
   display: block;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
 }
 .food-row small {
   display: block;
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #a0a88e;
 }
 .food-row > span {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   white-space: nowrap;
 }
 .food-row > span small {
@@ -605,7 +605,7 @@ svg {
 .branch button {
   padding: 6px 10px;
   border: 1px solid var(--line);
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   border-radius: 6px;
 }
 .branch .selected {
@@ -653,7 +653,7 @@ svg {
   transform: rotate(35deg);
 }
 .energy-ring span {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #8c9879;
 }
 .energy-ring strong {
@@ -665,14 +665,14 @@ svg {
 }
 .energy-ring small {
   color: #8e9a78;
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
 }
 .energy-legend {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #95a080;
   white-space: nowrap;
 }
@@ -698,7 +698,7 @@ svg {
   gap: 4px;
 }
 .nutrients span {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #8c987c;
 }
 .nutrients strong {
@@ -706,7 +706,7 @@ svg {
   font-weight: 500;
 }
 .nutrients small {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #9ba58c;
 }
 .nutrients i {
@@ -730,7 +730,7 @@ svg {
 .energy-lines > div {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #8b9877;
 }
 .energy-lines strong {
@@ -739,13 +739,13 @@ svg {
   color: #5f7150;
 }
 .energy-lines small {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
 }
 .green {
   color: #5c7d45 !important;
 }
 .energy-note {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #929c80;
   text-align: center;
   margin: 15px 0;
@@ -760,7 +760,7 @@ svg {
   gap: 8px;
   padding: 12px;
   width: 100%;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
 }
 .complete-button.done {
   background: #dfe8ce;
@@ -773,7 +773,7 @@ svg {
   padding: 21px;
 }
 .weight-card h3 {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
 }
 .weight-card .section-heading svg {
   color: #96a282;
@@ -787,7 +787,7 @@ svg {
   margin-top: 16px;
 }
 .weight-number > span {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   color: #a1a88f;
   letter-spacing: 0;
 }
@@ -803,7 +803,7 @@ svg {
   width: 31px;
 }
 .weight-card > p {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #a1a790;
 }
 .weight-track {
@@ -821,13 +821,13 @@ svg {
 .weight-labels {
   display: flex;
   justify-content: space-between;
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #9ca68a;
   margin-top: 7px;
   margin-bottom: 12px;
 }
 .weight-card > .text-button {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   display: flex;
   justify-content: space-between;
 }
@@ -838,16 +838,16 @@ svg {
   color: #a2ac90;
 }
 .gentle-note h3 {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #859472;
 }
 .gentle-note p {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   line-height: 1.9;
   margin: 7px 0;
 }
 .gentle-note button {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
 }
 .card {
   background: #fff;
@@ -862,7 +862,7 @@ svg {
 }
 .card > p {
   margin: 10px 0;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   line-height: 1.9;
   color: #87927a;
 }
@@ -877,7 +877,7 @@ svg {
   min-height: 90px;
   border-radius: 7px;
   padding: 13px;
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   margin-top: 14px;
 }
 .feeling-row {
@@ -885,7 +885,7 @@ svg {
   align-items: center;
   justify-content: space-between;
   margin-top: 12px;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #8e9a81;
   gap: 8px;
 }
@@ -902,7 +902,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #a4ad98;
   padding: 25px 0 15px;
 }
@@ -920,7 +920,7 @@ svg {
   gap: 7px;
   border-radius: 7px;
   padding: 11px 16px;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   border: 1px solid var(--line);
   background: #fff;
   line-height: 1.5;
@@ -975,7 +975,7 @@ svg {
 }
 .modal-body > p {
   margin: 10px 0 18px;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   line-height: 1.9;
 }
 .modal-body .primary {
@@ -991,7 +991,7 @@ svg {
 .tabs button {
   padding: 10px 0;
   color: #909b83;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   border-bottom: 2px solid transparent;
 }
 .tabs button.selected {
@@ -1002,7 +1002,7 @@ svg {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #7f8e70;
   margin-bottom: 15px;
 }
@@ -1019,7 +1019,7 @@ textarea {
   padding: 10px 11px;
   min-width: 0;
   width: 100%;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
 }
 input::placeholder,
 textarea::placeholder {
@@ -1034,7 +1034,7 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   margin: 13px 0;
   color: #7a896c;
 }
@@ -1046,7 +1046,7 @@ textarea::placeholder {
 .checkbox small {
   display: block;
   color: #a0ab91;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   margin-top: 3px;
 }
 .template-checks {
@@ -1084,15 +1084,15 @@ textarea::placeholder {
   padding: 12px;
   border-bottom: 1px solid #eff2e7;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
 }
 .library-list small {
   display: block;
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #a0aa90;
 }
 .library-list strong {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1111,7 +1111,7 @@ textarea::placeholder {
   margin-bottom: 10px;
 }
 .portion p {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #95a182;
   margin: 10px 0;
 }
@@ -1125,29 +1125,17 @@ textarea::placeholder {
   border: 1px solid #dce5cc;
   border-radius: 5px;
   padding: 5px 12px;
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   background: #fff;
 }
-.notice {
+.report-source-note {
   background: #f5efd9;
   color: #9d854b;
   border: 1px solid #eadebb;
   border-radius: 7px;
   padding: 12px 15px;
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   margin: 12px 0;
-}
-.error-banner {
-  background: #fff0e7;
-  padding: 15px 44px;
-  color: #a05e41;
-  font-size: 12px;
-}
-.error-banner > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 10px;
 }
 .history-strip {
   display: grid;
@@ -1170,11 +1158,11 @@ textarea::placeholder {
   margin: 5px 0;
 }
 .history-strip span {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #9aa48c;
 }
 .history-strip small {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #aab19c;
 }
 .history-strip .selected {
@@ -1197,7 +1185,7 @@ textarea::placeholder {
   border-radius: 11px;
 }
 .metric > span {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #96a186;
 }
 .metric strong {
@@ -1208,12 +1196,12 @@ textarea::placeholder {
   color: #4a6240;
 }
 .metric strong small {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #a1ab90;
   margin-left: 7px;
 }
 .metric p {
-  font-size: 9px;
+  font-size: var(--small-text, 9px);
   color: #a1ab90;
 }
 .two-columns {
@@ -1235,7 +1223,7 @@ textarea::placeholder {
 .chart-legend {
   display: flex;
   gap: 20px;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #8a957d;
   flex-wrap: wrap;
   margin: 16px 0;
@@ -1257,7 +1245,7 @@ textarea::placeholder {
 }
 .compact button {
   padding: 4px 3px;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
 }
 .forecast-date {
   font-size: 18px !important;
@@ -1265,7 +1253,7 @@ textarea::placeholder {
   margin: 18px 0 !important;
 }
 details {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #91a080;
 }
 summary {
@@ -1292,7 +1280,7 @@ details a {
   font-weight: 500;
 }
 .weight-table span {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #9ba78c;
 }
 .empty {
@@ -1311,7 +1299,7 @@ details a {
   margin-bottom: 10px;
 }
 .empty p {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   margin-bottom: 20px;
   color: #9ca98b;
 }
@@ -1330,7 +1318,7 @@ details a {
   color: #7c9165;
 }
 .weekly-status p {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   margin-top: 5px;
   color: #94a480;
 }
@@ -1374,7 +1362,7 @@ details a {
   color: #c0c8ad;
 }
 .review-paper section p {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   color: #8e9b7d;
   white-space: pre-wrap;
   line-height: 2;
@@ -1387,7 +1375,7 @@ details a {
   border-top: 1px solid var(--line);
   padding-top: 20px;
   color: #99a58b;
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
 }
 .version select {
   width: auto;
@@ -1458,7 +1446,7 @@ details a {
   margin-left: 20px;
 }
 .login > small {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #a4ae96;
 }
 .loading {
@@ -1517,7 +1505,7 @@ details a {
     gap: 7px;
   }
   .mode {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
     gap: 5px;
   }
   .mode > svg {
@@ -1570,7 +1558,7 @@ details a {
     grid-row: span 2;
   }
   .gentle-note {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .energy-ring {
     width: 150px;
@@ -1588,7 +1576,7 @@ details a {
     margin: 17px 0;
   }
   .mode {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .two-columns {
     grid-template-columns: 1fr;
@@ -1612,7 +1600,7 @@ details a {
     height: 38px;
   }
   .brand small {
-    font-size: 6px;
+    font-size: var(--small-text, 6px);
   }
   .goal-card {
     padding: 14px 12px;
@@ -1621,12 +1609,12 @@ details a {
     font-size: 16px;
   }
   .goal-card .eyebrow {
-    font-size: 6px;
+    font-size: var(--small-text, 6px);
   }
 }
 @media (max-width: 700px) {
   body {
-    font-size: 13px;
+    font-size: 15px;
   }
   .sidebar {
     display: none;
@@ -1639,7 +1627,7 @@ details a {
     padding: 0 20px;
   }
   .breadcrumb {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .save-status > span {
     display: none;
@@ -1658,10 +1646,10 @@ details a {
     margin: 7px 0;
   }
   .page-heading .eyebrow {
-    font-size: 8px;
+    font-size: var(--small-text, 8px);
   }
   .page-heading p:not(.eyebrow) {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .date-nav {
     padding: 3px 5px;
@@ -1673,7 +1661,7 @@ details a {
     height: 34px;
   }
   .date-nav label {
-    font-size: 11px;
+    font-size: var(--small-text, 11px);
   }
   .mode-panel {
     padding: 17px 14px;
@@ -1688,7 +1676,7 @@ details a {
     margin: 17px 0 12px;
   }
   .mode {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
     flex-direction: column;
     gap: 6px;
     padding: 12px 3px;
@@ -1697,14 +1685,14 @@ details a {
     width: 21px;
   }
   .mode-footer {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
     align-items: center;
   }
   .mode-footer > span {
     max-width: 62%;
   }
   .mode-footer .text-button {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
   }
   .summary-column {
     grid-template-columns: 1fr;
@@ -1736,15 +1724,15 @@ details a {
     font-size: 28px;
   }
   .energy-ring span {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
   }
   .energy-ring small {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .energy-legend {
     grid-column: 2;
     grid-row: 2;
-    font-size: 8px;
+    font-size: var(--small-text, 8px);
     justify-content: flex-start;
     flex-wrap: wrap;
     white-space: normal;
@@ -1760,13 +1748,13 @@ details a {
     margin: 12px 0;
   }
   .nutrients span {
-    font-size: 8px;
+    font-size: var(--small-text, 8px);
   }
   .nutrients strong {
-    font-size: 12px;
+    font-size: var(--small-text, 12px);
   }
   .nutrients small {
-    font-size: 7px;
+    font-size: var(--small-text, 7px);
   }
   .energy-lines {
     grid-column: 1/-1;
@@ -1781,7 +1769,7 @@ details a {
     flex: 1;
     flex-direction: column;
     gap: 3px;
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .energy-lines > div:last-child {
     text-align: right;
@@ -1792,12 +1780,12 @@ details a {
   .energy-note {
     grid-column: 1/-1;
     margin: 13px 0;
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
     text-align: left;
   }
   .energy-card > .quiet {
     grid-column: 2;
-    font-size: 8px;
+    font-size: var(--small-text, 8px);
   }
   .complete-button {
     grid-column: 1/-1;
@@ -1823,11 +1811,11 @@ details a {
     font-size: 14px;
   }
   .meals-heading .tag {
-    font-size: 8px;
+    font-size: var(--small-text, 8px);
     padding: 2px 6px;
   }
   .meals-heading > .text-button {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .section-heading {
     gap: 6px;
@@ -1847,15 +1835,15 @@ details a {
     border-radius: 10px;
   }
   .meal-head p {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
   }
   .template-preview {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
     margin-bottom: 14px;
     padding: 12px;
   }
   .template-preview span {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
   }
   .meal-actions {
     padding: 10px 16px;
@@ -1867,7 +1855,7 @@ details a {
     gap: 8px;
   }
   .meal-actions .muted {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
   }
   .food-list {
     padding: 0 16px;
@@ -1880,10 +1868,10 @@ details a {
     min-height: 36px;
   }
   .food-row > button:first-child > span {
-    font-size: 11px;
+    font-size: var(--small-text, 11px);
   }
   .food-row small {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
   }
   .mobile-nav {
     position: fixed;
@@ -1903,7 +1891,7 @@ details a {
     flex-direction: column;
     gap: 4px;
     align-items: center;
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
     color: #9aa58c;
     flex: 1;
     padding: 3px 0;
@@ -1920,7 +1908,7 @@ details a {
     margin-top: 3px;
   }
   .footer {
-    font-size: 8px;
+    font-size: var(--small-text, 8px);
     flex-wrap: wrap;
   }
   .footer > span:last-child {
@@ -1963,10 +1951,10 @@ details a {
     font-size: 26px;
   }
   .metric > span {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .metric p {
-    font-size: 8px;
+    font-size: var(--small-text, 8px);
   }
   .metrics-grid.three {
     grid-template-columns: repeat(3, 1fr);
@@ -1979,7 +1967,7 @@ details a {
     font-size: 22px;
   }
   .metrics-grid.three .metric > span {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
   }
   .chart-card .section-heading > div {
     flex-wrap: wrap;
@@ -1995,7 +1983,7 @@ details a {
   }
   .chart-legend {
     gap: 12px;
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
   }
   .card {
     padding: 20px;
@@ -2016,7 +2004,7 @@ details a {
     width: 100%;
   }
   .weekly-status p {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .review-paper {
     padding: 25px 22px;
@@ -2029,7 +2017,7 @@ details a {
     padding: 22px 0;
   }
   .review-paper section p {
-    font-size: 11px;
+    font-size: var(--small-text, 11px);
   }
   .version label {
     display: flex;
@@ -2050,17 +2038,17 @@ details a {
     font-size: 19px;
   }
   .history-strip small {
-    font-size: 7px;
+    font-size: var(--small-text, 7px);
   }
   .weight-table > div {
     grid-template-columns: 90px 60px 1fr 30px;
     gap: 5px;
   }
   .weight-table .text-button {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .weight-table span {
-    font-size: 9px;
+    font-size: var(--small-text, 9px);
   }
   .settings-foods .text-button {
     flex-direction: column;
@@ -2068,9 +2056,6 @@ details a {
   }
   .settings-foods small {
     margin: 0;
-  }
-  .error-banner {
-    padding: 14px 18px;
   }
   .login h1 {
     font-size: 30px;
@@ -2102,59 +2087,59 @@ details a {
   font-size: 13px;
 }
 .food-row small {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #7b886c;
 }
 .template-preview {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   color: #738064;
 }
 .template-preview span {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #859171;
 }
 .meal-head p {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #859173;
 }
 .mode {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
 }
 .mode-footer {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #849174;
 }
 .text-button {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
 }
 .tag {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
 }
 .meal-head > strong small {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
 }
 .energy-note {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #7f8e69;
 }
 .energy-legend {
-  font-size: 10px;
+  font-size: var(--small-text, 10px);
   color: #809065;
 }
 .nutrients span {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #7a8b64;
 }
 .weight-card > p,
 .weight-labels {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #83906f;
 }
 .portion > h3 {
   margin-bottom: 12px;
 }
 .field {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
 }
 .review-paper section p {
   font-size: 14px;
@@ -2165,62 +2150,62 @@ details a {
   color: #788669;
 }
 .weekly-status p {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
   color: #788b61;
 }
 .metric p {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #84926f;
 }
 .metric > span {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
 }
 .chart-card > .quiet {
-  font-size: 12px;
+  font-size: var(--small-text, 12px);
 }
 .settings-foods .text-button {
   font-size: 13px;
 }
 .settings-foods small {
-  font-size: 11px;
+  font-size: var(--small-text, 11px);
   color: #7c896a;
 }
 @media (max-width: 700px) {
   .mode {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .mode-footer {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .mode-footer .text-button {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .food-row > button:first-child > span {
     font-size: 13px;
   }
   .food-row small {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .template-preview {
-    font-size: 12px;
+    font-size: var(--small-text, 12px);
   }
   .template-preview span {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .meal-head p {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .energy-legend {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .nutrients span {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .nutrients strong {
     font-size: 14px;
   }
   .energy-note {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .energy-card {
     grid-template-columns: 125px 1fr;
@@ -2235,25 +2220,25 @@ details a {
     height: 108px !important;
   }
   .metrics-grid.three .metric > span {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .metric p {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .weekly-status p {
-    font-size: 12px;
+    font-size: var(--small-text, 12px);
   }
   .review-paper section p {
     font-size: 13px;
   }
   .weight-table .text-button {
-    font-size: 11px;
+    font-size: var(--small-text, 11px);
   }
   .weight-table span {
-    font-size: 10px;
+    font-size: var(--small-text, 10px);
   }
   .feeling-row {
-    font-size: 11px;
+    font-size: var(--small-text, 11px);
   }
   .note-card textarea {
     font-size: 13px;
@@ -2262,13 +2247,13 @@ details a {
     min-height: 40px;
   }
   .page-heading p:not(.eyebrow) {
-    font-size: 12px;
+    font-size: var(--small-text, 12px);
   }
   .energy-lines > div {
-    font-size: 11px;
+    font-size: var(--small-text, 11px);
   }
   .gentle-note p {
-    font-size: 11px;
+    font-size: var(--small-text, 11px);
   }
 }
 @media (min-width: 701px) {
@@ -2279,6 +2264,7 @@ details a {
     align-items: center;
   }
   .energy-card > .section-heading { grid-column: 1 / -1; }
+  .energy-visual { grid-column: 1; grid-row: 2 / 5; }
   .energy-ring {
     grid-column: 1;
     grid-row: 2 / 5;
@@ -2303,7 +2289,7 @@ details a {
 .meal-photos { justify-content: space-between; padding: 0 21px 12px; }
 .meal-photo-links { flex-wrap: wrap; }
 .meal-photo-links img { display: block; width: 38px; height: 38px; border-radius: 6px; object-fit: cover; }
-.meal-photos > span, .photo-selection-head span { color: var(--muted); font-size: 12px; }
+.meal-photos > span, .photo-selection-head span { color: var(--muted); font-size: var(--small-text, 12px); }
 .photo-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .photo-selection + .photo-sources { margin-top: 10px; }
 .photo-selection + .photo-sources .photo-picker { flex-direction: row; padding-block: 10px; }
@@ -2346,3 +2332,48 @@ details a {
 .ride-row p, .review-paper section p { white-space: pre-line; overflow-wrap: anywhere; }
 .ride-row p { margin: 4px 0; }
 .ride-row .meal-photo-links { display: flex; gap: 5px; }
+
+.decision { padding: 24px; }
+.decision .chips { margin-top: 18px; justify-content: flex-end; }
+.decision .danger { background: #88493d; }
+.meal-photo-links button { padding: 0; background: transparent; border: 0; }
+.lightbox[open] { position: fixed; inset: 0; margin: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; border: 0; padding: 16px; display: grid; place-items: center; background: #151914f2; color: white; }
+.lightbox > img { max-width: 100%; max-height: 80dvh; object-fit: contain; touch-action: pinch-zoom; }
+.lightbox button { background: #343c35; color: white; border: 0; padding: 10px; border-radius: 50%; }
+.lightbox-close { position: absolute; top: max(16px,env(safe-area-inset-top)); right: 16px; }
+.lightbox-nav { position: absolute; bottom: max(18px,env(safe-area-inset-bottom)); display: flex; gap: 16px; align-items: center; }
+.energy-excess { text-align: center; color: #91502c; font-weight: 600; }
+[data-sonner-toaster] { --normal-bg: #fafbf4; --normal-text: #34472f; --normal-border: #d6dfc9; }
+.energy-ring { background: conic-gradient(#b67743 var(--excess), transparent 0), conic-gradient(#81965b var(--progress), #e1e7d3 0); }
+.journal-tools { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+.month-calendar { margin: 12px 0; }
+.month-calendar header { display: flex; align-items: center; justify-content: space-between; }
+.month-calendar button { border: 0; background: transparent; color: inherit; }
+.month-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; text-align: center; margin-top: 10px; }
+.month-grid button { padding: 5px 0; min-width: 0; min-height: 44px; border-radius: 6px; }
+.month-grid button[aria-pressed=true] { background: #e4ebdc; }
+.month-grid button:disabled { opacity: .4; }
+.month-grid button span,.month-grid small { display: block; }
+.month-grid i { display: inline-block; width: 6px; height: 6px; border: 1px solid #688356; border-radius: 50%; }
+.month-grid i.solid { background: #688356; }
+.month-grid .surplus { color: #965834; }
+@media (max-width: 700px) {
+  body { --small-text: 12px; }
+  button { --small-text: 13px; font-size: 13px; }
+  body input, body select, body textarea { font-size: 16px !important; min-width: 0; }
+  .meal-head, .meal-actions, .meal-actions > div, .meals-heading, .feeling-row { flex-wrap: wrap; }
+  .history-strip { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
+  .history-strip button { min-width: 0; padding-inline: 0; }
+  .history-strip small { font-size: 12px; }
+  .energy-legend { overflow-wrap: anywhere; }
+  .energy-visual { grid-column: 1; grid-row: 2/5; align-self: center; }
+  .energy-excess { margin: 4px 0; font-size: 12px; }
+  .nutrients { gap: 4px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .energy-card .quiet { grid-column: 1/-1; }
+  .weight-table, .chart-card, .review-paper, .summary-column, .food-column { min-width: 0; }
+  .review-paper section p, .modal-body p:not(.quiet) { font-size: 15px; overflow-wrap: anywhere; }
+  .recharts-cartesian-axis-tick text, .recharts-reference-line text { font-size: 12px; }
+  .month-calendar { padding: 12px; }
+  .month-grid button > span { display: flex; align-items: center; justify-content: center; gap: 1px; }
+  .month-grid small { font-size: 12px; }
+}

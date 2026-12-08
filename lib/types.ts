@@ -82,6 +82,5 @@ export type State = {
   reviews: Review[];
   dailyReviews?: DailyReview[];
 };
-export type Envelope = { state: State; revision: number };
 
 export type DailyReview = Omit<Review, "week" | "kind"> & { day: string };

@@ -1,17 +1,26 @@
 import { build } from "esbuild";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
-await mkdir(".sites-runtime/tests", { recursive: true });
+const outdir = ".sites-runtime/tests";
+await mkdir(outdir, { recursive: true });
+const files = (await readdir("tests")).filter((name) =>
+  name.endsWith(".test.ts"),
+);
 await build({
-  entryPoints: ["tests/model.test.ts"],
+  entryPoints: files.map((name) => "tests/" + name),
   bundle: true,
   platform: "node",
   format: "esm",
-  outfile: ".sites-runtime/tests/model.test.mjs",
+  outdir,
+  outExtension: { ".js": ".mjs" },
 });
 const result = spawnSync(
   process.execPath,
-  ["--test", ".sites-runtime/tests/model.test.mjs"],
+  [
+    "--test",
+    "--experimental-test-isolation=none",
+    ...files.map((name) => outdir + "/" + name.replace(/\.ts$/, ".mjs")),
+  ],
   { stdio: "inherit" },
 );
 process.exitCode = result.status ?? 1;

@@ -21,7 +21,7 @@ async function submitRide(site, day, id, text) {
 }
 ```
 
-成功创建时返回 HTTP 200，响应中的 day、id、text 与提交值一致，status 为 pending，result 为 null，images 为空。相同日期、编号和原文再次提交会返回现有记录，若已识别则 status 为 done。超时后用原参数重试。遇到 409 时检查错误原因；并发写入可重试，编号与原文冲突时停止并报告。
+成功创建时返回 HTTP 200，响应中的 day、id、text 与提交值一致，status 为 pending，result 为 null，images 为空。相同日期、编号和原文再次提交会返回现有记录，若已识别则 status 为 done。超时后用原参数重试。遇到 503 时沿用相同日期、编号和原文重试。409 表示编号与原文冲突、记录正在删除或站点尚未初始化，请按错误说明处理。
 
 ## 可复制的提示词
 

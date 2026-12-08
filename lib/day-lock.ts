@@ -8,7 +8,7 @@ function protectedDay(day: Day) {
   return { ...day, rides: undefined, updatedAt: undefined };
 }
 
-// Whole-journal browser saves and imports must preserve previously locked dates.
+// Full backup imports must preserve previously locked dates.
 // Recognition and report writers use their own endpoints.
 export function changedLockedDay(current: State, next: State): string | undefined {
   const locked = Object.values(current.days).filter(day => day.complete);

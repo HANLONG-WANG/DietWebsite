@@ -1,4 +1,4 @@
-import type { State, Day, Snapshot, Mode, Entry, Review, Ride, RideResult } from "./types";
+import type { State, Day, Snapshot, Entry, Review, Ride, RideResult } from "./types";
 import { MODES, MODEL, template } from "./data";
 export const today = () =>
   new Intl.DateTimeFormat("en-CA", {
@@ -237,7 +237,7 @@ export function weekPredictionComparison(s: State, week: string) {
   return prediction ? { baseline, date: last.date, projectedKg: prediction.kg,
     measuredKg: last.kg, differenceKg: last.kg - prediction.kg } : null;
 }
-// A validated import or browser save may reorder object fields without changing the report.
+// A validated import or day update may reorder object fields without changing the report.
 export function sourceJson(input: unknown) {
   return JSON.stringify(input, (_, value) =>
     value && typeof value === "object" && !Array.isArray(value)

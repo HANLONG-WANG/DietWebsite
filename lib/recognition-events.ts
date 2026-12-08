@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { HttpError } from "./storage";
+import { HttpError,writeAuxiliary } from "./storage";
 
 export const eventName = "food.recognition_requested";
 export const emptyObject = { type: "object", properties: {}, additionalProperties: false };
@@ -55,7 +55,7 @@ export async function changeSubscription(owner: string, params: unknown, remove:
   const id = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity))).toString("hex");
   const db = env.DB!;
   if (remove) {
-    await db.prepare("DELETE FROM recognition_subscriptions WHERE id=? AND owner_id=?").bind(id, owner).run();
+    await writeAuxiliary(db.prepare("DELETE FROM recognition_subscriptions WHERE id=? AND owner_id=?").bind(id, owner));
     return {};
   }
   const { delivery: { secret }, ttlMs } = subscribe.parse(params);
@@ -78,11 +78,12 @@ export async function changeSubscription(owner: string, params: unknown, remove:
   const week = 7 * 86400000;
   const expires = now + Math.min(ttlMs ?? week, week);
   const rotating = old && old.secret !== secret;
-  await db.prepare(`INSERT INTO recognition_subscriptions (id,owner_id,url,secret,previous_secret,rotation_until,verified_at,expires_at)
-    VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET secret=excluded.secret,previous_secret=excluded.previous_secret,
+  const inserted=await writeAuxiliary(db.prepare(`INSERT INTO recognition_subscriptions (id,owner_id,url,secret,previous_secret,rotation_until,verified_at,expires_at)
+    SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM journal WHERE id='personal' AND owner_id=?) ON CONFLICT(id) DO UPDATE SET secret=excluded.secret,previous_secret=excluded.previous_secret,
     rotation_until=excluded.rotation_until,verified_at=excluded.verified_at,expires_at=excluded.expires_at`)
     .bind(id, owner, delivery.url, secret, rotating ? old.secret : (old?.rotation_until ?? 0) > now ? old?.previous_secret : null,
-      rotating ? now + 300000 : old?.rotation_until ?? null, verified, expires).run();
+      rotating ? now + 300000 : old?.rotation_until ?? null, verified, expires, owner),owner);
+  if(!inserted.meta.changes) throw new HttpError(403,"此网站仅限所有者访问");
   return { id, refreshBefore: new Date(expires).toISOString(), cursor: null, truncated: false };
 }
 
@@ -93,7 +94,7 @@ async function deliver(row: Row, id: string, body: string) {
     const response = await signedPost(row, id, body, (row.rotation_until ?? 0) > Date.now() ? row.previous_secret : null).catch(() => null);
     if (response?.ok) return true;
     if (response?.status === 410) {
-      await env.DB!.prepare("DELETE FROM recognition_subscriptions WHERE id=? AND expires_at=?").bind(row.id, row.expires_at).run();
+      await writeAuxiliary(env.DB!.prepare("DELETE FROM recognition_subscriptions WHERE id=? AND expires_at=?").bind(row.id, row.expires_at));
     }
     if (response && response.status < 500 && ![408, 429].includes(response.status)) return false;
   }

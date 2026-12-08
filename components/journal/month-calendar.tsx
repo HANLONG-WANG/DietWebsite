@@ -1,0 +1,117 @@
+"use client";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, Scale } from "lucide-react";
+import type { State, Day } from "@/lib/types";
+import { addDays, monday, today, expenditure, totals } from "@/lib/model";
+export function recordStatus(day?: Day) {
+  return day?.complete ? "已记全" : day ? "部分记录" : "未记录";
+}
+function deficit(day: Day) {
+  return Math.round(expenditure(day) - totals(day.entries).kcal);
+}
+function shift(month: string, n: number) {
+  const d = new Date(month + "-01T12:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 7);
+}
+export function MonthCalendar({
+  state,
+  date,
+  pendingDays,
+  onSelect,
+}: {
+  state: State;
+  date: string;
+  pendingDays: string[];
+  onSelect: (date: string) => void;
+}) {
+  const [month, setMonth] = useState(date.slice(0, 7));
+  const start = month + "-01",
+    last = addDays(shift(month, 1) + "-01", -1);
+  const complete = Object.values(state.days).filter(
+    (d) => d.date.startsWith(month) && d.complete,
+  );
+  const pending = new Set(pendingDays),
+    weights = new Set(state.weights.map((w) => w.date));
+  const cells = [];
+  for (let d = monday(start); d <= last; d = addDays(d, 1)) {
+    if (d < start) {
+      cells.push(<span key={d} />);
+      continue;
+    }
+    const day = state.days[d],
+      status = recordStatus(day);
+    const number =
+      day && (day.complete || day.entries.length) ? deficit(day) : null;
+    const value = pending.has(d)
+      ? "待识别"
+      : number !== null
+        ? (day.complete ? "" : "~") + number
+        : day
+          ? "—"
+          : "";
+    cells.push(
+      <button
+        key={d}
+        disabled={d > today()}
+        aria-pressed={date === d}
+        aria-label={`${d}，${status}${weights.has(d) ? "，有称重" : ""}，${value}`}
+        onClick={() => onSelect(d)}
+      >
+        <span>
+          {Number(d.slice(-2))}{" "}
+          {day && <i className={day.complete ? "solid" : ""} />}{" "}
+          {weights.has(d) && <Scale size={12} />}
+        </span>
+        <small
+          className={
+            number !== null && number < 0
+              ? "surplus"
+              : day?.complete
+                ? ""
+                : "quiet"
+          }
+        >
+          {value}
+        </small>
+      </button>,
+    );
+  }
+  return (
+    <section className="card month-calendar">
+      <header>
+        <button aria-label="上个月" onClick={() => setMonth(shift(month, -1))}>
+          <ChevronLeft />
+        </button>
+        <strong>
+          {month.slice(0, 4)}年{Number(month.slice(5))}月
+        </strong>
+        <button
+          aria-label="下个月"
+          disabled={month >= today().slice(0, 7)}
+          onClick={() => setMonth(shift(month, 1))}
+        >
+          <ChevronRight />
+        </button>
+      </header>
+      <div className="month-grid">
+        {["一", "二", "三", "四", "五", "六", "日"].map((n) => (
+          <span key={n}>{n}</span>
+        ))}
+        {cells}
+      </div>
+      <p>
+        已记全 {complete.length} 天 · 已记全日累计缺口{" "}
+        {complete
+          .filter((d) => !pending.has(d.date))
+          .reduce((n, d) => n + deficit(d), 0)}{" "}
+        kcal · 称重{" "}
+        {state.weights.filter((w) => w.date.startsWith(month)).length} 次
+      </p>
+      <small>
+        ● 已记全　○ 部分记录　秤表示称重。数字为缺口（kcal），负数为盈余，~
+        为暂估。累计缺口仅含已完成识别的记全日。
+      </small>
+    </section>
+  );
+}

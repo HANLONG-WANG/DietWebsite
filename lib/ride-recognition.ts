@@ -1,44 +1,74 @@
 import type { z } from "zod";
 import { rideResult } from "./validation";
-import { HttpError, load, save } from "./storage";
+import { HttpError, load, readDay, mutateDay } from "./storage";
 import { readImage } from "./uploaded-images";
 import type { Ride } from "./types";
 
 export function describe(day: string, ride: Ride) {
-  return { day, id: ride.id, text: ride.text, result: ride.result, status: ride.result ? "done" : "pending",
-    images: Array.from({ length: ride.imageCount }, (_, i) => `/api/rides?day=${day}&id=${ride.id}&image=${i}`) };
+  return {
+    day,
+    id: ride.id,
+    text: ride.text,
+    result: ride.result,
+    status: ride.result ? "done" : "pending",
+    images: Array.from(
+      { length: ride.imageCount },
+      (_, i) => `/api/rides?day=${day}&id=${ride.id}&image=${i}`,
+    ),
+  };
 }
 
 export async function listRides(owner: string | null, day: string | null) {
   const { state } = await load(owner);
-  const days = day ? [state.days[day]].filter(Boolean) : Object.values(state.days);
-  return { jobs: days.flatMap(d => (d.rides ?? []).filter(r => !r.deleting && (day || !r.result)).map(r => describe(d.date, r))) };
+  const days = day
+    ? [state.days[day]].filter(Boolean)
+    : Object.values(state.days);
+  return {
+    jobs: days.flatMap((d) =>
+      (d.rides ?? [])
+        .filter((r) => !r.deleting && (day || !r.result))
+        .map((r) => describe(d.date, r)),
+    ),
+  };
 }
 
-export async function getRide(owner: string | null, day: string | null, id: string) {
-  const { state } = await load(owner);
-  const ride = day && state.days[day]?.rides?.find(r => r.id === id);
-  if (!ride || ride.deleting || !day) throw new HttpError(404, "未找到骑行记录");
+export async function getRide(
+  owner: string | null,
+  day: string | null,
+  id: string,
+) {
+  const ride =
+    day && (await readDay(owner, day)).day?.rides?.find((r) => r.id === id);
+  if (!ride || ride.deleting || !day)
+    throw new HttpError(404, "未找到骑行记录");
   return ride;
 }
 
 export function rideImage(ride: Ride, index: number) {
   let offset = index;
-  for (const batch of ride.imageBatches ?? [{ set: ride.imageSet, count: ride.imageCount }]) {
-    if (offset < batch.count) return readImage(`rides/${batch.set}/${offset}.jpg`);
+  for (const batch of ride.imageBatches ?? [
+    { set: ride.imageSet, count: ride.imageCount },
+  ]) {
+    if (offset < batch.count)
+      return readImage(`rides/${batch.set}/${offset}.jpg`);
     offset -= batch.count;
   }
   throw new HttpError(404, "未找到截图");
 }
 
-export async function completeRide(owner: string | null, day: string, id: string, result: z.infer<typeof rideResult>) {
-  const { state, revision } = await load(owner);
-  const ride = state.days[day]?.rides?.find(r => r.id === id);
-  if (!ride || ride.deleting) throw new HttpError(404, "未找到骑行记录");
-  if (!ride.result) {
-    ride.result = result;
-    state.days[day].updatedAt = new Date().toISOString();
-    await save(owner, state, revision);
-  }
-  return describe(day, ride);
+export async function completeRide(
+  owner: string | null,
+  day: string,
+  id: string,
+  result: z.infer<typeof rideResult>,
+) {
+  const record = await mutateDay(owner, day, (d) => {
+    const ride = d.rides?.find((r) => r.id === id);
+    if (!ride || ride.deleting) throw new HttpError(404, "未找到骑行记录");
+    ride.result ??= result;
+  });
+  return describe(
+    day,
+    record.rides!.find((r) => r.id === id)!,
+  );
 }

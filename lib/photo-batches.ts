@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { z } from "zod";
-import { HttpError } from "./storage";
+import { HttpError,writeAuxiliary } from "./storage";
 import { deleteImages } from "./uploaded-images";
 
 export type Batch = { set: string; count: number };
@@ -30,6 +30,6 @@ export async function cleanAbandonedBatches() {
     .bind(daysAgo(2)).all<{id: string; kind: Kind; count: number}>();
   for (const row of rows.results) {
     await deleteImages(imageKeys(row.kind, [{set: row.id, count: row.count}]));
-    await db.prepare("DELETE FROM photo_batches WHERE id=?").bind(row.id).run();
+    await writeAuxiliary(db.prepare("DELETE FROM photo_batches WHERE id=?").bind(row.id));
   }
 }

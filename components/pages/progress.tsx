@@ -1,0 +1,350 @@
+"use client";
+import { useState } from "react";
+import { Plus, Scale, Trash2 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  ComposedChart,
+  Line,
+  Scatter,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ReferenceLine,
+  Area,
+} from "recharts";
+import { type State } from "@/lib/types";
+import {
+  today,
+  addDays,
+  round,
+  currentWeight,
+  trend,
+  forecast,
+} from "@/lib/model";
+import { Button, Metric } from "@/components/ui-kit/primitives";
+export function Progress({
+  state: s,
+  onWeight,
+  onDelete,
+  onEdit,
+}: {
+  state: State;
+  onWeight: () => void;
+  onDelete: (id: string) => void;
+  onEdit: (date: string) => void;
+}) {
+  const [range, setRange] = useState(90),
+    f = forecast(s),
+    points = trend(s),
+    current = currentWeight(s),
+    start = addDays(today(), -range);
+  const byDate = new Map<string, Record<string, unknown>>();
+  for (const p of points.filter((w) => w.date >= start))
+    byDate.set(p.date, { date: p.date, actual: p.kg, trend: p.trend });
+  for (const [key, curve] of [
+    ["plan", f.plan],
+    ["prediction", f.actual],
+    ["low", f.low],
+    ["high", f.high],
+  ] as const)
+    for (const p of curve?.rows.filter(
+      (w) => w.date <= addDays(today(), range),
+    ) ?? [])
+      byDate.set(p.date, {
+        ...byDate.get(p.date),
+        date: p.date,
+        [key]: Math.round(p.kg * 10) / 10,
+      });
+  const chart = Array.from(byDate.values())
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .map((p) => ({
+      ...p,
+      time: Date.parse(String(p.date) + "T12:00:00Z"),
+      band:
+        p.low !== undefined && p.high !== undefined
+          ? [p.low, p.high]
+          : undefined,
+    }));
+  const reached = f.actual?.reached,
+    lo = f.low?.reached,
+    hi = f.high?.reached;
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">A LITTLE CLOSER</p>
+          <h1>看见慢慢发生的改变。</h1>
+          <p>单次体重会起伏，连续的记录更有意义。</p>
+        </div>
+        <Button primary onClick={onWeight}>
+          <Plus size={17} />
+          记录体重
+        </Button>
+      </div>
+      <div className="metrics-grid">
+        <Metric
+          label={points.length ? "当前趋势体重" : "PDF 起始参考"}
+          value={current.toFixed(1)}
+          unit="kg"
+          detail={
+            points.length
+              ? `${points.length} 次实测 · 按间隔平滑`
+              : "尚无实测，不代表今天的体重"
+          }
+        />
+        <Metric
+          label="相较起点"
+          value={(s.profile.initialWeight - current).toFixed(1)}
+          unit="kg"
+          detail={`起点 ${s.profile.initialWeight} kg`}
+        />
+        <Metric
+          label="距离目标"
+          value={Math.max(0, current - s.profile.target).toFixed(1)}
+          unit="kg"
+          detail={`目标低于 ${s.profile.target} kg`}
+        />
+        <Metric
+          label="近 28 天完整记录"
+          value={f.recent}
+          unit="天"
+          detail={
+            f.recent < 7
+              ? "再积累一些，才能预测实际习惯"
+              : "已可估计近期习惯情景"
+          }
+        />
+      </div>
+      <section className="card chart-card">
+        <div className="section-heading">
+          <div>
+            <h2>体重趋势与未来情景</h2>
+            <span className="tag">
+              {f.recent >= 21 && f.points >= 6 ? "数据逐渐充足" : "初步估计"}
+            </span>
+          </div>
+          <div className="tabs compact">
+            {[30, 90, 180, 365].map((n) => (
+              <button
+                key={n}
+                className={range === n ? "selected" : ""}
+                onClick={() => setRange(n)}
+              >
+                {n} 天
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="chart-legend">
+          <span>
+            <i style={{ background: "#315b46" }} />
+            实测与趋势
+          </span>
+          <span>
+            <i style={{ background: "#d59e4c" }} />
+            按最近习惯
+          </span>
+          <span>
+            <i style={{ background: "#9ba8a0" }} />按 PDF 计划
+          </span>
+        </div>
+        <div className="chart">
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart
+              data={chart}
+              margin={{ top: 20, right: 20, left: -15, bottom: 10 }}
+            >
+              <CartesianGrid
+                strokeDasharray="3 6"
+                vertical={false}
+                stroke="#e7eae3"
+              />
+              <XAxis
+                dataKey="time"
+                type="number"
+                scale="time"
+                domain={["dataMin", "dataMax"]}
+                tickFormatter={(v) => new Date(v).toISOString().slice(5, 10)}
+                tick={{ fontSize: 12 }}
+                minTickGap={35}
+              />
+              <YAxis
+                domain={["auto", "auto"]}
+                tick={{ fontSize: 12 }}
+                unit=""
+              />
+              <Tooltip
+                labelFormatter={(v) =>
+                  new Date(Number(v)).toISOString().slice(0, 10)
+                }
+                formatter={(v, name) => [
+                  Array.isArray(v)
+                    ? v.join(" – ")
+                    : `${Number(v).toFixed(1)} kg`,
+                  (
+                    {
+                      actual: "实测",
+                      trend: "平滑趋势",
+                      plan: "PDF 计划",
+                      prediction: "最近习惯",
+                      band: "情景范围",
+                    } as Record<string, string>
+                  )[String(name)] ?? String(name),
+                ]}
+              />
+              <ReferenceLine
+                y={s.profile.target}
+                stroke="#bcc5a9"
+                strokeDasharray="4 4"
+                label={{
+                  value: `目标 ${s.profile.target}`,
+                  position: "insideBottomRight",
+                  fontSize: 12,
+                }}
+              />
+              <Area
+                dataKey="band"
+                stroke="none"
+                fill="#f0d8ab"
+                fillOpacity={0.35}
+                connectNulls
+              />
+              <Line
+                dataKey="plan"
+                stroke="#a3afa5"
+                strokeWidth={2}
+                strokeDasharray="5 5"
+                dot={false}
+                connectNulls
+              />
+              <Line
+                dataKey="prediction"
+                stroke="#c69542"
+                strokeWidth={2.5}
+                dot={false}
+                connectNulls
+              />
+              <Line
+                dataKey="trend"
+                stroke="#315b46"
+                strokeWidth={2.5}
+                dot={false}
+                connectNulls
+              />
+              <Scatter dataKey="actual" fill="#315b46" />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+        <p className="quiet">
+          阴影为消耗 ±{round(f.uncertainty * 100)}%
+          的情景范围，不是统计置信区间。未来点是预测，缺测日期不会被补成实测。
+        </p>
+      </section>
+      <div className="two-columns">
+        <section className="card">
+          <p className="eyebrow">YOUR NEXT CHAPTER</p>
+          <h2>什么时候接近目标？</h2>
+          <p className="forecast-date">
+            {!f.actual
+              ? "先积累 7 天完整记录"
+              : reached === 0
+                ? "趋势体重已低于目标"
+                : reached === null
+                  ? "未来一年内暂无达标估计"
+                  : lo != null && hi != null
+                    ? `${addDays(today(), lo)} 至 ${addDays(today(), hi)}`
+                    : "目前无法给出稳定的达标区间"}
+          </p>
+          <p className="quiet">
+            {f.actual && reached != null && reached > 0
+              ? `中间情景约 ${addDays(today(), reached)}，会随新记录更新。`
+              : "记录不足或长期缺口不明确时，不强行给出日期。"}
+          </p>
+          <p>
+            PDF 情景：
+            {f.plan?.reached != null
+              ? `${addDays(today(), f.plan.reached)} 左右（初步情景）`
+              : s.profile.schedule.includes("rest")
+                ? "周安排含休息日，尚无该日完整食谱"
+                : "一年内未预测到达目标"}
+            。
+          </p>
+        </section>
+        <section className="card">
+          <p className="eyebrow">BEHIND THE NUMBERS</p>
+          <h2>预测依据</h2>
+          <p>
+            基础代谢与活动消耗随预测体重逐日更新，按最近完整日的平均习惯与默认周计划分别模拟。
+          </p>
+          <p className="quiet">
+            校准：{f.correction.reason}。当前修正 {round(f.correction.value)}{" "}
+            kcal／日。
+          </p>
+          <details>
+            <summary>查看计算方法与限制</summary>
+            <p>
+              这是简化情景模型：每日能量差暂按 7,700 kcal/kg
+              换算，同时逐日更新静息与活动消耗。没有实现完整 NIDDK
+              生理模型；不模拟水分、糖原和身体组成的复杂变化，因此日期仅用于比较情景。
+            </p>
+            <p>
+              体重采用按实际测量间隔的指数平滑（7 天时间常数）。校准用最近 28
+              天内至少 6 次称重、21 个完整日、21 天称重跨度及区间 80%
+              完整率；偏差只取 35%，限制在 ±200 kcal／日。历史日不随新称重重算。
+            </p>
+            <a
+              href="https://www.niddk.nih.gov/research-funding/at-niddk/labs-branches/laboratory-biological-modeling/integrative-physiology-section/research/body-weight-planner"
+              target="_blank"
+              rel="noreferrer"
+            >
+              NIDDK：动态体重模型研究 ↗
+            </a>
+          </details>
+        </section>
+      </div>
+      <section className="card">
+        <div className="section-heading">
+          <h2>每一次真实的称量</h2>
+          <span className="quiet">每周几次就好</span>
+        </div>
+        {!s.weights.length ? (
+          <div className="empty">
+            <Scale size={28} />
+            <h3>从下一次称重开始</h3>
+            <p>这里不会自动生成测量数据。</p>
+            <Button onClick={onWeight}>记录第一笔体重</Button>
+          </div>
+        ) : (
+          <div className="weight-table">
+            {[...s.weights]
+              .sort((a, b) => b.date.localeCompare(a.date))
+              .map((w) => (
+                <div key={w.id}>
+                  <button
+                    className="text-button"
+                    disabled={s.days[w.date]?.complete}
+                    onClick={() => onEdit(w.date)}
+                  >
+                    {w.date}
+                  </button>
+                  <strong>
+                    {w.kg.toFixed(1)} <small>kg</small>
+                  </strong>
+                  <span>{w.note || "—"}</span>
+                  <button
+                    className="icon-button"
+                    aria-label={`删除 ${w.date} 体重`}
+                    disabled={s.days[w.date]?.complete}
+                    onClick={() => onDelete(w.id)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}

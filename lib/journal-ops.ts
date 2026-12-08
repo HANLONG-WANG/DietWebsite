@@ -1,0 +1,166 @@
+import { z } from "zod";
+import { daySchema, entry, food, stateSchema } from "./validation";
+import { sourceJson } from "./model";
+import type { Day, State } from "./types";
+
+export const equal = (a: unknown, b: unknown) =>
+  sourceJson(a) === sourceJson(b);
+const pair = <T extends z.ZodTypeAny>(schema: T) =>
+  z.object({ before: schema, after: schema });
+const fields = daySchema.shape,
+  activity = fields.activity.shape;
+const fieldSchema = z
+  .object({
+    mode: pair(fields.mode),
+    branch: pair(fields.branch),
+    note: pair(fields.note),
+    sleep: pair(fields.sleep),
+    feeling: pair(fields.feeling),
+    cycling: pair(activity.cycling),
+    workHours: pair(activity.workHours),
+    extra: pair(activity.extra),
+  })
+  .partial()
+  .strict();
+export const dayOpSchema = z.union([
+  z.object({ fields: fieldSchema }).strict(),
+  z
+    .object({
+      add: z.array(entry).min(1).max(200),
+      at: z.number().int().nonnegative().optional(),
+      addFavorite: food.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      update: z.array(pair(entry)).min(1),
+      addFavorite: food.optional(),
+    })
+    .strict(),
+  z.object({ remove: z.array(z.string()).min(1) }).strict(),
+  z.object({ complete: z.boolean() }).strict(),
+]);
+export type DayOp = z.infer<typeof dayOpSchema>;
+export type Conflict = { name: string; mine: unknown; retry: DayOp };
+export class Locked extends Error {}
+export function applyDay(current: Day, op: DayOp) {
+  const conflicts: Conflict[] = [];
+  const day = {
+    ...current,
+    activity: { ...current.activity },
+    entries: [...current.entries],
+  };
+  if ("complete" in op) day.complete = op.complete;
+  else if (day.complete) throw new Locked();
+  else if ("fields" in op) {
+    for (const [key, { before, after }] of Object.entries(op.fields)) {
+      const target = key in activity ? day.activity : day;
+      const value = Reflect.get(target, key);
+      if (equal(value, before)) Reflect.set(target, key, after);
+      else if (!equal(value, after))
+        conflicts.push({
+          name: key,
+          mine: after,
+          retry: { fields: { [key]: { before: value, after } } },
+        });
+    }
+  } else if ("add" in op) {
+    let at = op.at ?? day.entries.length;
+    for (const e of op.add)
+      if (!day.entries.some((x) => x.id === e.id))
+        day.entries.splice(at++, 0, e);
+  } else if ("remove" in op)
+    day.entries = day.entries.filter((e) => !op.remove.includes(e.id));
+  else
+    for (const { before, after } of op.update) {
+      const i = day.entries.findIndex((e) => e.id === before.id),
+        value = day.entries[i];
+      if (before.id !== after.id) throw Error("食品编号不可修改");
+      if (equal(value, before)) day.entries[i] = after;
+      else if (!equal(value, after))
+        conflicts.push({
+          name: after.name,
+          mine: after,
+          retry: value
+            ? {
+                update: [{ before: value, after }],
+                addFavorite: op.addFavorite,
+              }
+            : { add: [after], addFavorite: op.addFavorite },
+        });
+    }
+  return { day, conflicts };
+}
+const profile = stateSchema.shape.profile.shape;
+const profileFields = z
+  .object({
+    height: pair(profile.height),
+    age: pair(profile.age),
+    sex: pair(profile.sex),
+    initialWeight: pair(profile.initialWeight),
+    startDate: pair(profile.startDate),
+    target: pair(profile.target),
+    calibration: pair(profile.calibration),
+  })
+  .partial()
+  .strict();
+const meal = stateSchema.shape.meals.element;
+export const settingsSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("profile"), fields: profileFields }),
+  z.object({
+    type: z.literal("schedule"),
+    index: z.number().int().min(0).max(6),
+    ...pair(fields.mode).shape,
+  }),
+  z.object({
+    type: z.literal("food.put"),
+    before: food.nullable(),
+    after: food,
+  }),
+  z.object({
+    type: z.literal("meal.put"),
+    before: meal.nullable(),
+    after: meal,
+  }),
+  z.object({ type: z.literal("food.delete"), before: food }),
+  z.object({ type: z.literal("meal.delete"), before: meal }),
+]);
+export type SettingsOp = z.infer<typeof settingsSchema>;
+type Settings = Pick<State, "profile" | "foods" | "meals">;
+export function applySettings(s: Settings, op: SettingsOp) {
+  const conflicts: { name: string; retry: SettingsOp }[] = [];
+  if (op.type === "profile") {
+    for (const [key, { before, after }] of Object.entries(op.fields)) {
+      const value = Reflect.get(s.profile, key);
+      if (equal(value, before)) Reflect.set(s.profile, key, after);
+      else if (!equal(value, after))
+        conflicts.push({
+          name: key,
+          retry: {
+            type: "profile",
+            fields: { [key]: { before: value, after } },
+          },
+        });
+    }
+  } else if (op.type === "schedule") {
+    const value = s.profile.schedule[op.index];
+    if (value === op.before) s.profile.schedule[op.index] = op.after;
+    else if (value !== op.after)
+      conflicts.push({ name: "每周安排", retry: { ...op, before: value } });
+  } else {
+    const list = op.type.startsWith("food.") ? s.foods : s.meals;
+    const after = "after" in op ? op.after : null,
+      id = (after ?? op.before)!.id;
+    const index = list.findIndex((x) => x.id === id),
+      value = list[index] ?? null;
+    if (equal(value, op.before)) {
+      if (after) Reflect.set(list, index < 0 ? list.length : index, after);
+      else list.splice(index, 1);
+    } else if (!equal(value, after))
+      conflicts.push({
+        name: (after ?? op.before)!.name,
+        retry: { ...op, before: value } as SettingsOp,
+      });
+  }
+  return conflicts;
+}

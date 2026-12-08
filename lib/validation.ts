@@ -9,8 +9,8 @@ export const date = z
   );
 const n = z.number().finite().min(0).max(100000),
   opt = n.nullable();
-const mode = z.enum(["cycle", "double", "transit", "yamato", "rest"]);
-const food = z.object({
+export const mode = z.enum(["cycle", "double", "transit", "yamato", "rest"]);
+export const food = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(120),
   quantity: z.number().positive().max(100000),
@@ -23,7 +23,7 @@ const food = z.object({
   carbs: opt,
 });
 export const mealSchema = z.enum(["breakfast", "lunch", "dinner", "snack"]);
-const entry = food.extend({
+export const entry = food.extend({
   meal: mealSchema,
   note: z.string().max(1000).optional(),
   templateKey: z.string().optional(),
@@ -54,17 +54,57 @@ export const reviewSchema = z.object({
     .max(10),
 });
 export const rideResult = z.object({
-  distanceKm: opt, minutes: opt, ascentM: opt, activeKcal: opt,
+  distanceKm: opt,
+  minutes: opt,
+  ascentM: opt,
+  activeKcal: opt,
   description: z.string().trim().min(1).max(1000),
 });
-const ride = z.object({
-  deleting: z.boolean().optional(),
-  id: z.string().uuid(), text: z.string(), imageSet: z.string().uuid(),
-  imageCount: z.number().int().nonnegative(),
-  imageBatches: z.array(z.object({ set: z.string().uuid(), count: z.number().int().positive() })).optional(), result: rideResult.nullable(),
-}).refine(r => !r.imageBatches || r.imageBatches.reduce((n, b) => n + b.count, 0) === r.imageCount, "骑行截图数量不一致");
-const dailyReview = reviewSchema.omit({ week: true, kind: true }).extend({ day: date });
+const ride = z
+  .object({
+    deleting: z.boolean().optional(),
+    id: z.string().uuid(),
+    text: z.string(),
+    imageSet: z.string().uuid(),
+    imageCount: z.number().int().nonnegative(),
+    imageBatches: z
+      .array(
+        z.object({
+          set: z.string().uuid(),
+          count: z.number().int().positive(),
+        }),
+      )
+      .optional(),
+    result: rideResult.nullable(),
+  })
+  .refine(
+    (r) =>
+      !r.imageBatches ||
+      r.imageBatches.reduce((n, b) => n + b.count, 0) === r.imageCount,
+    "骑行截图数量不一致",
+  );
+const dailyReview = reviewSchema
+  .omit({ week: true, kind: true })
+  .extend({ day: date });
 export const dailyReviewRequest = dailyReview.omit({ generatedAt: true });
+export const daySchema = z.object({
+  date,
+  mode,
+  rides: z.array(ride).optional(),
+  branch: z.enum(["fish", "pork"]),
+  entries: z.array(entry).max(200),
+  complete: z.boolean(),
+  activity: z.object({
+    cycling: n.nullable(),
+    workHours: z.number().min(0).max(24).nullable(),
+    extra: n,
+  }),
+  note: z.string().max(3000),
+  sleep: z.number().min(0).max(24).nullable(),
+  feeling: z.string().max(100),
+  snapshot,
+  updatedAt: z.string(),
+});
 export const stateSchema = z.object({
   profile: z.object({
     height: z.number().min(100).max(250),
@@ -77,26 +117,7 @@ export const stateSchema = z.object({
     calibration: z.boolean(),
   }),
   days: z
-    .record(
-      z.object({
-        date,
-        mode,
-        rides: z.array(ride).optional(),
-        branch: z.enum(["fish", "pork"]),
-        entries: z.array(entry).max(200),
-        complete: z.boolean(),
-        activity: z.object({
-          cycling: n.nullable(),
-          workHours: z.number().min(0).max(24).nullable(),
-          extra: n,
-        }),
-        note: z.string().max(3000),
-        sleep: z.number().min(0).max(24).nullable(),
-        feeling: z.string().max(100),
-        snapshot,
-        updatedAt: z.string(),
-      }),
-    )
+    .record(daySchema)
     .refine(
       (ds) => Object.entries(ds).every(([key, d]) => key === d.date),
       "记录日期不一致",
@@ -125,10 +146,15 @@ export const stateSchema = z.object({
   reviews: z.array(reviewSchema),
   dailyReviews: z.array(dailyReview).optional(),
 });
-export const envelopeSchema = z.object({
-  revision: z.number().int().min(0),
-  state: stateSchema,
-});
+export const backupSchema = z.union([
+  z.object({
+    format: z.literal("daily-balance-backup"),
+    version: z.literal(2),
+    exportedAt: z.string(),
+    state: stateSchema,
+  }),
+  z.object({ revision: z.number().int().min(0), state: stateSchema }),
+]);
 export const reviewRequest = z.object({
   week: date,
   id: z.string().min(1).max(100),
@@ -139,10 +165,15 @@ export const reviewRequest = z.object({
 
 export const photoResult = z.object({
   id: z.string().uuid(),
-  items: z.array(food.omit({ id: true }).extend({
-    basis: z.string().trim().min(1).max(200),
-    source: z.string().trim().min(1).max(200),
-    method: z.enum(["label", "lookup", "estimate"]),
-    note: z.string().trim().max(1000).optional(),
-  })).min(1).max(50),
+  items: z
+    .array(
+      food.omit({ id: true }).extend({
+        basis: z.string().trim().min(1).max(200),
+        source: z.string().trim().min(1).max(200),
+        method: z.enum(["label", "lookup", "estimate"]),
+        note: z.string().trim().max(1000).optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
 });

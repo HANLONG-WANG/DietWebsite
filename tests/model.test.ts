@@ -16,7 +16,7 @@ import {
 } from "../lib/model";
 import { changedLockedDay } from "../lib/day-lock";
 import { dailyHash } from "../lib/daily-report";
-import { envelopeSchema } from "../lib/validation";
+import { backupSchema } from "../lib/validation";
 test("all PDF templates match published energy totals including both lunches", () => {
   for (const [mode, branch, kcal] of [
     ["cycle", "fish", 1603],
@@ -86,9 +86,10 @@ test("future expenditure adapts as weight declines; target is strict below", () 
 });
 test("validated imports reject malformed dates and duplicate weights", () => {
   const state = defaultState();
-  assert(envelopeSchema.safeParse({ state, revision: 0 }).success);
+  assert(backupSchema.safeParse({ state, revision: 0 }).success);
+  assert(backupSchema.safeParse({state,format:"daily-balance-backup",version:2,exportedAt:"2026-12-08T00:00:00Z"}).success);
   state.weights = [{ id: "a", date: "2026-02-30", kg: 100, note: "" }];
-  assert(!envelopeSchema.safeParse({ state, revision: 0 }).success);
+  assert(!backupSchema.safeParse({ state, revision: 0 }).success);
 });
 test("weekly summary is explicitly statistical and contains source fingerprint", async () => {
   const s = defaultState();
