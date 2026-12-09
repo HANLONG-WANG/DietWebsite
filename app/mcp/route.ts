@@ -49,12 +49,12 @@ const tools = [
   { name: "list_pending_food", description: "分页读取本人所有日期的待识别食品，用 next 作为 after 继续，直到 next 为空。", inputSchema: object({ after: uuid }, []) },
   { name: "get_food_photo_job", description: "读取任务状态、原日期、餐次、备注、分组及照片数量。", inputSchema: object({ id: uuid }) },
   { name: "read_food_image", description: "读取一张原始食品照片，index 从 0 开始。识别前查看同组所有照片。", inputSchema: object({ id: uuid, index: { type: "integer", minimum: 0 } }) },
-  { name: "complete_food_recognition", description: "按原编号入账。food 组只提交一项；split 和 legacy 组合看所有照片，按实际食物分别提交，同一食物的不同角度只计一次。按实际食用量合计热量与营养，注明依据与来源，优先采用标签，未知营养素填 null。", inputSchema: object({
+  { name: "complete_food_recognition", description: "按原编号入账。food 组只提交一项；split 和 legacy 组合看所有照片，按实际食物分别提交，同一食物的不同角度只计一次。按实际食用量合计热量与营养，优先采用标签并注明来源，未知营养素填 null。", inputSchema: object({
     id: uuid, items: { type: "array", minItems: 1, maxItems: 50, items: object({
       name: string, quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number,
       protein: nutrient, fat: nutrient, carbs: nutrient, method: { enum: ["label", "lookup", "estimate"] },
-      basis: { type: "string", maxLength: 200 }, source: { type: "string", maxLength: 200 }, note: { type: "string", maxLength: 1000 },
-    }, ["name","quantity","unit","kcal","protein","fat","carbs","method","basis","source"]) },
+      basis: { type: "string", maxLength: 200, description: "仅写备注以外影响热量的假设；常规标准份可省略。" }, source: { type: "string", maxLength: 200 }, note: { type: "string", maxLength: 1000, description: "单项自动保留上传备注；拆成多项时，将用户原话分配给对应食品，每句话只保留一次。" },
+    }, ["name","quantity","unit","kcal","protein","fat","carbs","method","source"]) },
   }) },
 ];
 

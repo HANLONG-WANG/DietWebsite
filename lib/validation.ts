@@ -192,7 +192,7 @@ export const photoResult = z.object({
   items: z
     .array(
       food.omit({ id: true }).extend({
-        basis: z.string().trim().min(1).max(200),
+        basis: z.string().trim().max(200).default(""),
         source: z.string().trim().min(1).max(200),
         method: z.enum(["label", "lookup", "estimate"]),
         note: z.string().trim().max(1000).optional(),

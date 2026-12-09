@@ -71,15 +71,14 @@ export async function completeFood(
       if (day.entries.some((e) => e.id.startsWith(`photo-${job.id}-`))) {
         throw new HttpError(409, "该食品已有记录，请重新读取识别任务");
       }
-      const defaultNote = job.grouping === "food" ? job.note : null;
-      for (const [
-        i,
-        { method, note = defaultNote, ...food },
-      ] of result.items.entries()) {
+      for (const [i, { method, basis, note: itemNote, ...food }] of result.items.entries()) {
+        const note = result.items.length === 1 ? job.note : itemNote;
         day.entries.push({
           ...food,
           ...(note ? { note } : {}),
-          basis: `${labels[method]} · ${food.basis}`.slice(0, 200),
+          basis: basis && basis !== note
+            ? `${labels[method]} · ${basis}`.slice(0, 200)
+            : labels[method],
           meal: job.meal,
           id: `photo-${job.id}-${i}`,
         });
@@ -93,11 +92,10 @@ export async function completeFood(
         statements: (guard, date) => [
           env
             .DB!.prepare(
-              `UPDATE food_photos SET completed_at=?,note=CASE WHEN grouping='food' THEN ? ELSE note END WHERE id=? AND ${guard}`,
+              `UPDATE food_photos SET completed_at=? WHERE id=? AND ${guard}`,
             )
             .bind(
               new Date().toISOString(),
-              result.items[0].note ?? job.note,
               job.id,
               date,
             ),
