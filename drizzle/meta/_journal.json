@@ -57,6 +57,13 @@
       "when": 1796696711865,
       "tag": "0007_journal_split_backup",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796799147516,
+      "tag": "0008_food_photo_grouping",
+      "breakpoints": true
     }
   ]
 }

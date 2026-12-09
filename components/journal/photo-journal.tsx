@@ -6,11 +6,12 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, Check, Clock3, ImagePlus, X } from "lucide-react";
 import { MEALS } from "@/lib/data";
 import { preparePhoto, selectPhotoFiles } from "@/lib/prepare-photo";
+import type { Job as FoodPhotoJob } from "@/lib/food-recognition";
 import type { Meal } from "@/lib/types";
 
 type Job = {
   note: string | null;
-  grouping: "food" | "legacy";
+  grouping: FoodPhotoJob["grouping"];
   id: string;
   meal: Meal;
   images: string[];
@@ -78,7 +79,7 @@ export function MealPhotos({
 }) {
   const { confirm } = useDialogs();
   return jobs.map((job, index) => {
-    const label = job.grouping === "food" ? `食品 ${index + 1}` : "整餐照片";
+    const label = job.grouping === "legacy" ? "整餐照片" : `食品 ${index + 1}`;
     return (
       <div className="meal-photos" key={job.id}>
         <div className="photo-caption">
@@ -99,9 +100,9 @@ export function MealPhotos({
           disabled={disabled}
           onClick={async () => {
             const target =
-              job.grouping === "legacy"
-                ? "整餐照片及其关联的全部食品"
-                : `「${label}」及其照片`;
+              job.grouping === "food"
+                ? `「${label}」及其照片`
+                : `「${label}」的照片及其关联的全部饮食记录`;
             if (
               !(await confirm({
                 title: "删除食品照片？",
@@ -320,6 +321,7 @@ const newFood = () => ({
   id: crypto.randomUUID(),
   files: [] as File[],
   note: "",
+  split: false,
   saved: false,
   preparing: false,
 });
@@ -348,7 +350,7 @@ export function PhotoEditor({
       for (const item of foods.filter((f) => !f.saved)) {
         await uploadFiles(
           "/api/food-photos",
-          { id: item.id, day, meal, note: item.note },
+          { id: item.id, day, meal, note: item.note, grouping: item.split ? "split" : "food" },
           item.files,
           setNotice,
         );
@@ -369,7 +371,7 @@ export function PhotoEditor({
       </p>
       <h2>拍照记录</h2>
       <p className="quiet">
-        同一食品的包装、营养表和实物放在一起，食品名称由 AI 识别填写。
+        每项可上传一张或多张照片，AI 会结合这一项的所有照片和备注识别。
       </p>
       {foods.map((item, i) => (
         <fieldset
@@ -388,6 +390,14 @@ export function PhotoEditor({
             onPreparing={(preparing) => edit(item.id, { preparing })}
             onChange={(files) => edit(item.id, { files })}
           />
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={item.split}
+              onChange={(e) => edit(item.id, { split: e.target.checked })}
+            />
+            按食物分别记录
+          </label>
           <label className="field">
             <span>备注（选填）</span>
             <textarea
@@ -435,7 +445,7 @@ export function PhotoEditor({
         disabled={busy || foods.some((f) => f.preparing || !f.files.length)}
         onClick={upload}
       >
-        {busy ? "正在上传…" : `提交到${MEALS[meal]} · ${foods.length} 项食品`}
+        {busy ? "正在上传…" : `提交到${MEALS[meal]} · ${foods.length} 组照片`}
       </button>
     </div>
   );

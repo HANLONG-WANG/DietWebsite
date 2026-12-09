@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import type { z } from "zod";
 import type { photoResult } from "./validation";
 import { HttpError, mutateDay } from "./storage";
+import type { foodPhotos } from "../db/schema";
 import type { Meal } from "./types";
 
 export type Job = {
@@ -10,6 +11,7 @@ export type Job = {
   day: string;
   meal: Meal;
   note: string | null;
+  grouping: typeof foodPhotos.$inferSelect.grouping;
   deleting: number;
   images: string;
   created_at: string;
@@ -22,7 +24,7 @@ export function describe(job: Job) {
     day: job.day,
     meal: job.meal,
     status: job.deleting ? "deleting" : job.completed_at ? "done" : "pending",
-    grouping: job.note === null ? "legacy" : "food",
+    grouping: job.grouping,
     note: job.note,
     images: job.deleting
       ? []
@@ -57,7 +59,7 @@ export async function completeFood(
 ) {
   const job = await findJob(result.id, owner);
   if (job.completed_at) return describe(job);
-  if (job.note !== null && result.items.length !== 1)
+  if (job.grouping === "food" && result.items.length !== 1)
     throw new HttpError(400, "每个食品项应提交一个识别结果");
   try {
     await mutateDay(job.owner_id, job.day, (day) => {
@@ -69,9 +71,10 @@ export async function completeFood(
       if (day.entries.some((e) => e.id.startsWith(`photo-${job.id}-`))) {
         throw new HttpError(409, "该食品已有记录，请重新读取识别任务");
       }
+      const defaultNote = job.grouping === "food" ? job.note : null;
       for (const [
         i,
-        { method, note = job.note, ...food },
+        { method, note = defaultNote, ...food },
       ] of result.items.entries()) {
         day.entries.push({
           ...food,
@@ -90,7 +93,7 @@ export async function completeFood(
         statements: (guard, date) => [
           env
             .DB!.prepare(
-              `UPDATE food_photos SET completed_at=?,note=CASE WHEN note IS NULL THEN NULL ELSE ? END WHERE id=? AND ${guard}`,
+              `UPDATE food_photos SET completed_at=?,note=CASE WHEN grouping='food' THEN ? ELSE note END WHERE id=? AND ${guard}`,
             )
             .bind(
               new Date().toISOString(),

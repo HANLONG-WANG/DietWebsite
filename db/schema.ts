@@ -28,7 +28,8 @@ export const foodPhotos = sqliteTable("food_photos", {
   ownerId: text("owner_id").notNull(),
   day: text("day").notNull(),
   meal: text("meal").notNull(),
-  note: text("note"), // NULL identifies legacy, ungrouped meal photos.
+  note: text("note"),
+  grouping: text("grouping", { enum: ["food", "split", "legacy"] }).notNull().default("food"),
   images: text("images").notNull(),
   createdAt: text("created_at").notNull(),
   deleting: integer("deleting").notNull().default(0),

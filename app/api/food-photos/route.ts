@@ -79,12 +79,15 @@ export async function POST(request: Request) {
         day: date,
         meal: mealSchema,
         note: z.string().trim().max(1000).optional(),
+        grouping: z.enum(["food", "split"]).optional(),
       })
       .safeParse(Object.fromEntries(form));
     const files = form.getAll("photos");
     if (!parsed.success || (!files.length && !form.has("batch")))
       throw new HttpError(400, "请选择日期、餐次，并添加至少一张照片");
     const { id, day, meal } = parsed.data;
+    // Older uploaders omitted both fields for whole-meal photos.
+    const grouping = parsed.data.grouping ?? (parsed.data.note === undefined ? "legacy" : "food");
     const current = await readDay(user.userId, day);
     const existing = await env
       .DB!.prepare("SELECT * FROM food_photos WHERE id=?")
@@ -102,8 +105,8 @@ export async function POST(request: Request) {
     // Recheck at insertion because the day may have been locked during upload.
     const insert = env
       .DB!.prepare(
-        `INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note)
-      SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM journal WHERE owner_id=?) AND COALESCE((SELECT json_extract(data,'$.complete') FROM days WHERE date=?),0)=0`,
+        `INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note,grouping)
+      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM journal WHERE owner_id=?) AND COALESCE((SELECT json_extract(data,'$.complete') FROM days WHERE date=?),0)=0`,
       )
       .bind(
         id,
@@ -113,6 +116,7 @@ export async function POST(request: Request) {
         JSON.stringify(keys),
         new Date().toISOString(),
         parsed.data.note ?? null,
+        grouping,
         user.userId,
         day,
       );
