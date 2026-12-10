@@ -40,7 +40,7 @@ export function ActivityEditor({
                 ? (Number(minutes) / 240) * 1450
                 : (day.activity.cycling ?? "")
             }
-            placeholder="自动取骑行记录或日程默认值"
+            placeholder="留空使用日程预设"
             key={minutes}
           />
         </Field>
@@ -81,13 +81,9 @@ export function ActivityEditor({
         </Field>
         <p className="quiet">
           当天计入骑行 {round(cyclingEnergy(day).kcal)} kcal（
-          {
-            { device: "设备活动热量", estimate: "网站物理估值", mixed: "设备与网站估值", partial: "部分趟次待补", manual: "手动调整", model: "日程默认" }[
-              cyclingEnergy(day).source
-            ]
-          }
+          {day.activity.cycling === null ? "日程预设" : "手动调整"}
           ）。
-          留空时逐趟采用已核实的设备净热量或网站估值。手动值和日程默认值按当天体重折算。
+          手动值覆盖全天骑行消耗，填 0 计为零。手动值和预设均按当天体重折算。
         </p>
         <Button primary>保存活动</Button>
       </form>

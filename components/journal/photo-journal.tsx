@@ -5,10 +5,11 @@ import { useDialogs } from "@/components/ui-kit/dialogs";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, Check, Clock3, ImagePlus, X } from "lucide-react";
 import { MEALS } from "@/lib/data";
+import { MealClock } from "./meal-clock";
 import { localClock } from "@/lib/meal-time";
 import { preparePhoto, selectPhotoFiles, photoClocks } from "@/lib/prepare-photo";
 import type { Job as FoodPhotoJob } from "@/lib/food-recognition";
-import type { Meal } from "@/lib/types";
+import type { Entry, Meal } from "@/lib/types";
 
 type Job = {
   note: string | null;
@@ -70,17 +71,19 @@ export function useDayPhotos(
 }
 
 export function MealPhotos({
-  jobs,
+  jobs, entries,
   disabled,
   onDelete,
 }: {
   jobs: Job[];
+  entries: Entry[];
   disabled: boolean;
   onDelete: (id: string) => void;
 }) {
   const { confirm } = useDialogs();
   return jobs.map((job, index) => {
-    const label = job.grouping === "legacy" ? "整餐照片" : `食品 ${index + 1}`;
+    const names = entries.filter(e => e.id.startsWith(`photo-${job.id}-`)).map(e => e.name);
+    const label = names.join("、") || (job.grouping === "legacy" ? "整餐照片" : `食品 ${index + 1}`);
     return (
       <div className="meal-photos" key={job.id}>
         <div className="photo-caption">
@@ -383,67 +386,69 @@ export function PhotoEditor({
       <p className="quiet">
         每项可上传一张或多张照片，AI 会结合这一项的所有照片和备注识别。
       </p>
-      {foods.map((item, i) => (
-        <fieldset
-          key={item.id}
-          className="food-group"
-          disabled={busy || item.saved}
-        >
-          <legend>
-            食品 {i + 1}
-            {item.saved && " · 已上传"}
-          </legend>
-          <PhotoPicker
-            readMealTime
-            files={item.files}
+      {foods.map((item, i) => {
+        const cameraTime = item.files.map(file => photoClocks.get(file)).find(Boolean);
+        return (
+          <fieldset
+            key={item.id}
+            className="food-group"
             disabled={busy || item.saved}
-            preparing={item.preparing}
-            onPreparing={(preparing) => edit(item.id, { preparing })}
-            onChange={(files) => edit(item.id, { files })}
-          />
-          <label className="meal-clock">用餐时间
-            <input type="time" value={item.chosenTime ?? item.files.map(f => photoClocks.get(f)).find(Boolean) ?? ""}
-              onChange={e => edit(item.id, { chosenTime: e.target.value || undefined })} />
-            <small>无拍摄时间时默认取上传时刻</small>
-          </label>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={item.split}
-              onChange={(e) => edit(item.id, { split: e.target.checked })}
+          >
+            <legend>
+              食品 {i + 1}
+              <MealClock name={`食品 ${i + 1}`} readOnly={busy || item.saved}
+                value={item.chosenTime ? { time: item.chosenTime, source: "manual" } :
+                  cameraTime ? { time: cameraTime, source: "exif" } : undefined}
+                fallback="无拍摄时间，保存时取上传时刻" onSave={value => edit(item.id, { chosenTime: value?.time })} />
+              {item.saved && " · 已上传"}
+            </legend>
+            <PhotoPicker
+              readMealTime
+              files={item.files}
+              disabled={busy || item.saved}
+              preparing={item.preparing}
+              onPreparing={(preparing) => edit(item.id, { preparing })}
+              onChange={(files) => edit(item.id, { files })}
             />
-            按食物分别记录
-          </label>
-          <label className="field">
-            <span>备注（选填）</span>
-            <textarea
-              rows={2}
-              maxLength={1000}
-              placeholder="例如：只吃了半包"
-              value={item.note}
-              onChange={(e) => edit(item.id, { note: e.target.value })}
-            />
-          </label>
-          {foods.length > 1 && !item.saved && (
-            <button
-              className="text-button"
-              onClick={async () => {
-                if (
-                  await confirm({
-                    title: "移除尚未提交的食品？",
-                    body: `食品 ${i + 1} 及所选照片将从本次上传中移除。`,
-                    confirmLabel: "移除",
-                    danger: true,
-                  })
-                )
-                  setFoods((items) => items.filter((f) => f.id !== item.id));
-              }}
-            >
-              移除本项
-            </button>
-          )}
-        </fieldset>
-      ))}
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={item.split}
+                onChange={(e) => edit(item.id, { split: e.target.checked })}
+              />
+              按食物分别记录
+            </label>
+            <label className="field">
+              <span>备注（选填）</span>
+              <textarea
+                rows={2}
+                maxLength={1000}
+                placeholder="例如：只吃了半包"
+                value={item.note}
+                onChange={(e) => edit(item.id, { note: e.target.value })}
+              />
+            </label>
+            {foods.length > 1 && !item.saved && (
+              <button
+                className="text-button"
+                onClick={async () => {
+                  if (
+                    await confirm({
+                      title: "移除尚未提交的食品？",
+                      body: `食品 ${i + 1} 及所选照片将从本次上传中移除。`,
+                      confirmLabel: "移除",
+                      danger: true,
+                    })
+                  )
+                    setFoods((items) => items.filter((f) => f.id !== item.id));
+                }}
+              >
+                移除本项
+              </button>
+            )}
+          </fieldset>
+        );
+      })}
       <button
         className="button"
         disabled={busy}

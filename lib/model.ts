@@ -4,6 +4,7 @@ import type {
   Entry,
   Review,
   Ride,
+  Snapshot,
 } from "./types";
 import { MODES, MODEL } from "./data";
 import { dayPlan, plannedDeficit, weekday } from "./energy-plan";
@@ -22,8 +23,8 @@ export function totals(entries: Entry[]) {
     ),
   };
 }
-import { resting, rideEnergy } from "./ride-energy";
-export { resting };
+export const resting = (s: Snapshot) =>
+  10 * s.weight + 6.25 * s.height - 5 * s.age + (s.sex === "male" ? 5 : -161);
 export function rideTotals(rides: Ride[]) {
   function metric(key: "distanceKm" | "minutes" | "ascentM" | "activeKcal") {
     const values = rides.flatMap((r) =>
@@ -34,7 +35,6 @@ export function rideTotals(rides: Ride[]) {
       count: values.length,
     };
   }
-  const energies = rides.map(rideEnergy).filter(e => e !== null);
   return {
     count: rides.length,
     pending: rides.filter((r) => !r.result).length,
@@ -42,19 +42,11 @@ export function rideTotals(rides: Ride[]) {
     minutes: metric("minutes"),
     ascentM: metric("ascentM"),
     activeKcal: metric("activeKcal"),
-    effectiveKcal: { count: energies.length, total: energies.length ? energies.reduce((sum, e) => sum + e.kcal, 0) : null },
   };
 }
 export function cyclingEnergy(day: Day, weight = day.snapshot.weight) {
   if (day.activity.cycling !== null)
     return { source: "manual", kcal: (day.activity.cycling * weight) / 105 };
-  const rides = (day.rides ?? []).filter((r) => !r.deleting);
-  const energies = rides.map(rideEnergy).filter(e => e !== null);
-  if (energies.length) {
-    const sources = new Set(energies.map(e => e.source));
-    const source = energies.length < rides.length ? "partial" : sources.size > 1 ? "mixed" : energies[0].source;
-    return { source, kcal: energies.reduce((sum, e) => sum + e.kcal, 0) * weight / day.snapshot.weight };
-  }
   return { source: "model", kcal: (MODES[day.mode].cycling * weight) / 105 };
 }
 export function expenditure(
@@ -96,13 +88,7 @@ export function usableDay(s: State, d: Day) {
   return (
     d.complete &&
     d.entries.length > 0 &&
-    !s.pendingFoodDays?.includes(d.date) &&
-    !(d.rides ?? []).some(
-      (r) =>
-        !r.deleting &&
-        (!r.result ||
-          (!rideEnergy(r) && d.activity.cycling === null)),
-    )
+    !s.pendingFoodDays?.includes(d.date)
   );
 }
 
@@ -127,7 +113,8 @@ export function calibration(s: State, asOf = today()) {
   const firstStable = measured.length ? addDays(measured[0].date, 7) : asOf;
   const weights = measured.filter(w => w.date >= start && w.date >= firstStable);
   const days = Object.values(s.days).filter(
-    (d) => d.date >= start && d.date < asOf && usableDay(s, d),
+    (d) => d.date >= start && d.date < asOf && usableDay(s, d) &&
+      !d.rides?.some(ride => !ride.deleting && !ride.result),
   );
   if (
     weights.length < 6 ||
@@ -430,7 +417,7 @@ export function sourceData(s: State, week: string) {
       .filter(d => d.date < addDays(week,-35) && d.rides?.some(r => !r.deleting))
       .sort((a,b) => a.date.localeCompare(b.date))
       .map(d => [d.date,d.updatedAt,s.days[addDays(d.date,-1)]?.updatedAt]) : undefined,
-    analysisVersion: 2,
+    analysisVersion: 3,
     days: w.days.sort((a, b) => a.date.localeCompare(b.date)),
     weights: s.weights
       .filter((x) => x.date <= w.end)

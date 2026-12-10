@@ -14,7 +14,7 @@ import {
   addDays,
   today,
 } from "./model";
-import { weekAnalysis, rideIndex } from "./report-analysis";
+import { reportDay, weekAnalysis, rideIndex } from "./report-analysis";
 
 async function pendingFood(owner: string | null) {
   const rows = await env
@@ -95,9 +95,10 @@ export async function weeklyReports(owner: string | null, week: string | null) {
   if (!week || !/^\d{4}-\d{2}-\d{2}$/.test(week) || monday(week) !== week)
     throw new HttpError(400, "请提供周一日期");
   const asOf = addDays(week, 6) < today() ? addDays(week, 6) : today();
+  const stats = weekStats(state, week);
   return {
     rideIndex: rideIndex(state,week),
-    stats: weekStats(state, week),
+    stats: { ...stats, days: stats.days.map(reportDay), complete: stats.complete.map(reportDay) },
     analysis: weekAnalysis(state, week),
     previousWeek: weekAnalysis(state, addDays(week, -7)),
     trend: trend(state, asOf),

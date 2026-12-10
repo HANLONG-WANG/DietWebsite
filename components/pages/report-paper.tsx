@@ -40,7 +40,7 @@ export function ReportPaper({
       </p>
       {selected.sourceHash !== hash && hash && (
         <p className="report-source-note">
-          记录已更新，这份报告对应较早的版本。
+          {daily && !reviews.some(r => r.sourceHash === hash) ? "记录已更新，等待新日报。" : "这份报告对应较早的记录版本。"}
         </p>
       )}
       {selected.sections.map((sec, i) => (

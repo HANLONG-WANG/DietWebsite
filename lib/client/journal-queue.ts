@@ -1,5 +1,4 @@
 import type { Day, State, Weight } from "../types";
-import { refreshRideEstimates } from "../ride-energy";
 import { makeDay, currentWeight, calibration, today } from "../model";
 import {
   applyDay,
@@ -26,9 +25,10 @@ export function setWeight(s: State, date: string, weight: Weight | null) {
   else if (index >= 0) s.weights.splice(index, 1);
   const day = s.days[date];
   if (day && !day.complete && date === today()) {
-    s.days[date] = { ...day, rides: day.rides?.map(r => ({ ...r })), snapshot: { ...day.snapshot, weight: currentWeight(s,date),
-      correction: calibration(s,date).value } };
-    refreshRideEstimates(s.days[date]);
+    s.days[date] = {
+      ...day,
+      snapshot: { ...day.snapshot, weight: currentWeight(s, date), correction: calibration(s, date).value },
+    };
   }
 }
 export function replay(state: State, queue: Op[]) {

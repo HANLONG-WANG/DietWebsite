@@ -245,7 +245,7 @@ export function SettingsPanel({
         )}
         {s.meals.length > 0 && (
           <>
-            <h3>常用餐组合</h3>
+            <h3 className="saved-meals-heading">常用餐组合</h3>
             <div className="chips">
               {s.meals.map((m) => (
                 <Button

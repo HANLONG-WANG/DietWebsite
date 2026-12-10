@@ -565,12 +565,12 @@ svg {
   padding: 10px 0;
   border-top: 1px solid #f0f2e9;
 }
-.food-row > button:first-child {
+.food-info {
   text-align: left;
   flex: 1;
   min-width: 0;
 }
-.food-row > button:first-child > span {
+.food-title-line .food-name {
   display: block;
   font-size: var(--small-text, 12px);
 }
@@ -975,7 +975,7 @@ textarea::placeholder {
   flex-wrap: wrap;
   margin: 10px 0;
 }
-.chips > button:not(.button) {
+.chips > button:not(.button):not(.primary) {
   border: 1px solid #dce5cc;
   border-radius: 5px;
   padding: 5px 12px;
@@ -1593,14 +1593,14 @@ details a {
   .food-list {
     padding: 0 16px;
   }
-  .food-row > button:first-child {
+  .food-info {
     min-height: 42px;
   }
   .icon-button {
     min-width: 36px;
     min-height: 36px;
   }
-  .food-row > button:first-child > span {
+  .food-title-line .food-name {
     font-size: var(--small-text, 11px);
   }
   .food-row small {
@@ -1817,7 +1817,7 @@ details a {
 .muted {
   color: #758168;
 }
-.food-row > button:first-child > span {
+.food-title-line .food-name {
   font-size: 13px;
 }
 .food-row small {
@@ -1902,7 +1902,7 @@ details a {
   .mode-footer .text-button {
     font-size: var(--small-text, 10px);
   }
-  .food-row > button:first-child > span {
+  .food-title-line .food-name {
     font-size: 13px;
   }
   .food-row small {
@@ -2022,6 +2022,8 @@ details a {
 .month-calendar button { border: 0; background: transparent; color: inherit; }
 .month-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; text-align: center; margin-top: 10px; }
 .month-grid button { display: grid; grid-template-rows: auto 1.5em; align-content: center; padding: 5px 0; min-width: 0; min-height: 44px; border-radius: 6px; }
+.month-grid button small { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.month-grid small[data-approximate] { text-decoration: underline dotted; text-underline-offset: 2px; }
 .month-grid button[aria-pressed=true] { background: #e4ebdc; }
 .month-grid button:disabled { opacity: .4; }
 .month-day-heading, .month-weight-key { display: inline-flex; align-items: center; justify-content: center; gap: 3px; white-space: nowrap; }
@@ -2105,3 +2107,29 @@ details a {
 
 .meal-clock { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .5rem 0; }
 .meal-clock input { width: auto; max-width: 8rem; font: inherit; }
+
+.food-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
+.food-title-line .food-name { font-size: 14px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.food-clock { display: inline-flex; align-items: center; gap: 3px; padding: 4px; min-height: 30px; color: var(--green); font-size: 12px; font-variant-numeric: tabular-nums; }
+.food-clock:hover, .food-clock:focus-visible { background: var(--soft); border-radius: 5px; }
+.food-group legend .food-clock { margin-left: 5px; }
+.modal:has(> .food-editor) { display: flex; flex-direction: column; overflow: hidden; }
+.food-editor, .food-editor form { display: flex; flex-direction: column; min-height: 0; }
+.food-editor { padding-bottom: 0; }
+.food-editor-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 3px; }
+.food-save { flex: none; padding: 10px 0 16px; border-top: 1px solid var(--line); }
+.food-save .primary { margin: 0; }
+.food-editor > .tabs, .food-editor > h2, .food-editor > p { flex-shrink: 0; }
+.ride-actions { position: relative; margin-left: 0; }
+.ride-row .ride-heading > .tag { margin-left: auto; }
+.ride-actions summary { cursor: pointer; display: grid; place-items: center; min-width: 34px; min-height: 34px; }
+.ride-actions summary::-webkit-details-marker { display: none; }
+.ride-actions button { position: absolute; right: 0; top: 100%; z-index: 2; border: 1px solid var(--line); border-radius: 7px; background: white; padding: 8px 12px; white-space: nowrap; color: #88493d; }
+.saved-meals-heading { margin-top: 24px; }
+.photo-caption { min-width: 0; }
+@media (max-width: 700px) {
+  .food-clock { min-width: 32px; min-height: 34px; }
+  .food-title-line .food-name { min-height: 34px; }
+}
+
+.chart-goal { font-size: 13px; color: var(--muted); text-align: right; margin: 4px 20px 0; }

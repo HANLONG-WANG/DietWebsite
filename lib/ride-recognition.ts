@@ -10,7 +10,6 @@ export function describe(day: string, ride: Ride) {
     id: ride.id,
     text: ride.text,
     result: ride.result,
-    estimate: ride.estimate,
     status: ride.result ? "done" : "pending",
     images: Array.from(
       { length: ride.imageCount },

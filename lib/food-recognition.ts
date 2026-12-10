@@ -77,8 +77,7 @@ export async function completeFood(
         throw new HttpError(409, "该食品已有记录，请重新读取识别任务");
       }
       const mealGroup = job.meal_group ?? job.id;
-      const previous = day.entries.find(e => e.meal === job.meal && e.mealGroup === mealGroup);
-      const mealTime = previous ? previous.mealTime : describe(job).mealTime;
+      const mealTime = describe(job).mealTime;
       for (const [i, { method, basis, note: itemNote, ...food }] of result.items.entries()) {
         const note = result.items.length === 1 ? job.note : itemNote;
         day.entries.push({

@@ -15,7 +15,7 @@ import {
   weekStats,
 } from "../lib/model";
 import { changedLockedDay } from "../lib/day-lock";
-import { dailyHash } from "../lib/daily-report";
+import { dailyHash, dailyInputs } from "../lib/daily-report";
 import { backupSchema } from "../lib/validation";
 import { food } from "./sample-food";
 import { dayPlan, plannedDeficit, initialActivityGoals } from "../lib/energy-plan";
@@ -143,28 +143,41 @@ test("weekly summary is explicitly statistical and contains source fingerprint",
   assert(a.sections[0].text.includes("未记录 7 天"));
 });
 
-test("ride energy uses one source and weekly metrics distinguish unknown from zero", () => {
+test("historical and imported rides use the daily preset or explicit override", () => {
   const s = defaultState(), d = makeDay(s, "2026-11-02");
   d.mode = "cycle";
   d.snapshot.weight = 84;
   const ride = { id: crypto.randomUUID(), text: "", imageSet: crypto.randomUUID(), imageCount: 1,
-    result: { distanceKm: 15, minutes: 40, activeKcal: 370, deviceSource: "verified-device" as const, ascentM: 0, description: "通勤" } };
-  d.rides = [ride];
+    result: { distanceKm: 15, minutes: 40, activeKcal: 370, deviceSource: "verified-device" as const, ascentM: 0, description: "通勤" },
+    estimate: { version: "still-air-v1", kcal: 260, elevationSource: "endpoints" } };
+  d.rides = [ride, { ...ride, id: crypto.randomUUID(), result: null }];
+  d.complete = true;
+  d.entries = [food];
   s.days[d.date] = d;
-  assert.deepEqual(cyclingEnergy(d), { source: "device", kcal: 370 });
-  d.rides.push({ ...ride, id: crypto.randomUUID(), result: null });
-  assert.deepEqual(cyclingEnergy(d), {source:"partial",kcal:370});
+  const imported = backupSchema.parse({ state: s, revision: 0 }).state;
+  const report = dailyInputs(imported, d.date);
+  assert.deepEqual(report.cyclingEnergy, { source: "model", kcal: 320 });
+  assert.equal(report.deficit, expenditure(d) - food.kcal);
+  assert.equal(report.record!.rides![0].estimate, undefined);
+  assert.deepEqual(imported.days[d.date].rides![0].estimate, ride.estimate);
+  assert.equal(report.cycling.pending, 1);
+  assert.deepEqual(report.cycling.activeKcal, { total: 370, count: 1 });
+  assert.deepEqual(report.cycling.ascentM, { total: 0, count: 1 });
   d.activity.cycling = 600;
   assert.deepEqual(cyclingEnergy(d), { source: "manual", kcal: 480 });
-  const w = weekStats(s, d.date).cycling.totals;
-  assert.equal(w.count, 2);
-  assert.equal(w.pending, 1);
-  assert.deepEqual(w.ascentM, { total: 0, count: 1 });
+  d.activity.cycling = 0;
+  assert.deepEqual(cyclingEnergy(d), { source: "manual", kcal: 0 });
+  d.activity.cycling = null;
+  d.mode = "rest";
+  assert.deepEqual(cyclingEnergy(d), { source: "model", kcal: 0 });
 });
 test("daily reports depend on that day's sources and exclude saved reports", async () => {
   const s = defaultState(), day = "2026-11-02";
   s.days[day] = makeDay(s, day);
+  s.days[day].updatedAt = "2026-11-02T10:00:00.000Z";
   const hash = await dailyHash(s, day);
+  // An archived v26 report for this unchanged, ride-free day stays current.
+  assert.equal(hash, "fa4d4ec224ba266627d5e07098be41fcc838da62aad80a78061c3825dfb1ee7b");
   s.dailyReviews = [{ day, id: "rev", generatedAt: "", title: "日报", sections: [], sourceHash: hash }];
   s.days["2026-11-03"] = makeDay(s, "2026-11-03");
   assert.equal(await dailyHash(s, day), hash);
@@ -193,7 +206,6 @@ test("locked dates survive browser saves and imports while rides remain editable
 });
 
 test("analysis compares prior ride dates and preserves incomplete nutrition", async () => {
-  const { dailyInputs } = await import("../lib/daily-report");
   const { weekAnalysis } = await import("../lib/report-analysis");
   const s = defaultState(), date = "2026-11-09";
   for (const day of ["2026-11-02", date, "2026-11-10"]) {
@@ -218,26 +230,36 @@ test("analysis compares prior ride dates and preserves incomplete nutrition", as
   assert.equal(w.deficit, daily.deficit);
 });
 
-test("whole-ride descent changes the net estimate while raw vendor kcal and HR do not", async () => {
-  const { refreshRideEstimates } = await import("../lib/ride-energy");
-  const s = defaultState(), d = makeDay(s, "2026-12-08");
-  const ride = { id: "r", imageSet: "i", imageCount: 0, text: "第 1 圈：6.41 km｜坡度 -2.9%",
-    result: { distanceKm: 6.41, minutes: 15, ascentM: 9, activeKcal: 900, description: "" } };
-  d.rides = [ride]; d.entries = [food]; d.complete = true; d.mode = "cycle";
-  refreshRideEstimates(d);
-  const downhill = cyclingEnergy(d);
-  assert.equal(downhill.source, "estimate");
-  assert.equal(weekStats({ ...s, days: { [d.date]: d } }, "2026-12-07").complete.length, 1);
-  ride.result.activeKcal = 1234;
-  Object.assign(ride.result, { training: { averageHr: 185 } });
-  refreshRideEstimates(d);
-  assert.deepEqual(cyclingEnergy(d), downhill);
-  ride.text = ""; Object.assign(ride.result, { startElevationM: 20, endElevationM: 29 });
-  refreshRideEstimates(d);
-  assert.ok(cyclingEnergy(d).kcal > downhill.kcal);
-  assert.equal(ride.result.activeKcal, 1234);
-  assert.equal(cyclingEnergy(d).kcal, Math.round((6.41e3 * (.005*117*9.81 + .5*1.2*.4*(6410/900)**2) + 117*9.81*9) /
-    (4184*.97*.24) - (10*d.snapshot.weight + 6.25*d.snapshot.height - 5*d.snapshot.age + 5)*15/1440));
+test("calibration waits for every ride even with a manual override; recognized rides need no kcal", () => {
+  const s = defaultState(), start = "2026-12-01", asOf = addDays(start, 28);
+  for (let i = 0; i <= 28; i++) {
+    const date = addDays(start, i);
+    s.weights.push({ date, id: date, note: "", kg: 105 });
+    if (i < 7 || i === 28) continue;
+    const d = makeDay(s, date);
+    d.mode = "cycle";
+    d.complete = true;
+    d.entries = [{ ...food, kcal: expenditure(d, 105, 0) + 100 }];
+    s.days[date] = d;
+  }
+  const d = s.days["2026-12-08"];
+  assert.equal(calibration(s, asOf).value, 35);
+  const result = { distanceKm: 5, minutes: 20, ascentM: null, activeKcal: null, description: "通勤" };
+  d.rides = [
+    { id: "first", imageSet: "first", imageCount: 0, text: "", result },
+    { id: "second", imageSet: "second", imageCount: 0, text: "", result: null },
+  ];
+  assert.equal(calibration(s, asOf).value, 0);
+  d.activity.cycling = 300;
+  assert.equal(calibration(s, asOf).value, 0);
+  assert.ok(weekStats(s, "2026-12-07").complete.includes(d));
+  d.rides[1].result = result;
+  assert.ok(Math.abs(calibration(s, asOf).value - 0.35 * (100 + 100 / 21)) < 1e-8);
+  d.activity.cycling = null;
+  assert.equal(calibration(s, asOf).value, 35);
+  s.pendingFoodDays = [d.date];
+  assert.equal(calibration(s, asOf).value, 0);
+  assert.ok(!weekStats(s, "2026-12-07").complete.includes(d));
 });
 
 test("first calibration skips the early weigh-ins and fits later raw weights", () => {
@@ -255,10 +277,7 @@ test("first calibration skips the early weigh-ins and fits later raw weights", (
   assert.match(fitted.reason, /保守校准/);
 });
 
-test("meal time defaults use the journal date and Tokyo mealtime", async () => {
+test("manual entries take the Tokyo clock at save time, including late meals and snacks", async () => {
   const { recordedMealTime } = await import("../lib/meal-time");
-  const time = new Date("2026-12-10T03:04:00Z");
-  assert.equal(recordedMealTime("2026-12-10", "lunch", time)?.time, "12:04");
-  assert.equal(recordedMealTime("2026-12-09", "lunch", time), undefined);
-  assert.equal(recordedMealTime("2026-12-10", "dinner", time), undefined);
+  assert.deepEqual(recordedMealTime(new Date("2026-12-10T14:45:00Z")), { time: "23:45", source: "recorded" });
 });

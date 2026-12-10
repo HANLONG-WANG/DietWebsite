@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { useDayPhotos } from "@/components/journal/photo-journal";
 import { type Day, type Entry, type Meal } from "@/lib/types";
-import { manualMeal } from "@/lib/meal-time";
+import { recordedMealTime } from "@/lib/meal-time";
 import { MEALS } from "@/lib/data";
 import {
   today,
@@ -185,12 +185,10 @@ function JournalShell({ userId }: { userId: string }) {
     );
   }
   function addEntries(entries: Entry[], undo = false) {
-    const groups = new Map<string, string>();
-    const add = entries.map(e => {
-      const key = e.mealGroup ?? e.meal;
-      if (!groups.has(key)) groups.set(key, crypto.randomUUID());
-      return { ...e, ...manualMeal(d, e.meal, groups.get(key)!), id: crypto.randomUUID() };
-    });
+    const mealTime = recordedMealTime();
+    const add = entries.map(e => ({
+      ...e, mealGroup: undefined, mealTime, id: crypto.randomUUID(),
+    }));
     store.enqueue({ kind: "day", date, op: { add } });
     if (undo)
       undoToast(`已追加 ${add.length} 项`, () =>
@@ -239,7 +237,7 @@ function JournalShell({ userId }: { userId: string }) {
           const after = {
             ...entry,
             ...food,
-            ...(!entry ? manualMeal(d, meal, crypto.randomUUID()) : {}),
+            mealTime: entry ? entry.mealTime : recordedMealTime(),
             meal,
             id: entry?.id ?? crypto.randomUUID(),
           };

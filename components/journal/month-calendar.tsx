@@ -43,10 +43,11 @@ export function MonthCalendar({
       status = recordStatus(day);
     const number =
       day && (day.complete || day.entries.length) ? deficit(day) : null;
+    const approximate = !pending.has(d) && number !== null && !day?.complete;
     const value = pending.has(d)
       ? "待识别"
       : number !== null
-        ? (day.complete ? "" : "~") + number
+        ? number.toLocaleString("en-US")
         : day
           ? "—"
           : "";
@@ -55,7 +56,7 @@ export function MonthCalendar({
         key={d}
         disabled={d > today()}
         aria-pressed={date === d}
-        aria-label={`${d}，${status}${weights.has(d) ? "，有称重" : ""}，${value}`}
+        aria-label={`${d}，${status}${weights.has(d) ? "，有称重" : ""}，${approximate ? "约 " : ""}${value}`}
         onClick={() => onSelect(d)}
       >
         <span className="month-day-heading">
@@ -63,7 +64,7 @@ export function MonthCalendar({
           {day && <i className={day.complete ? "solid" : ""} aria-hidden="true" />}
           {weights.has(d) && <Scale size={12} aria-hidden="true" />}
         </span>
-        <small
+        <small data-approximate={approximate || undefined}
           className={
             number !== null && number < 0
               ? "surplus"
@@ -105,13 +106,12 @@ export function MonthCalendar({
         已记全 {complete.length} 天 · 已记全日累计缺口{" "}
         {complete
           .filter((d) => !pending.has(d.date) && usableDay(state,d))
-          .reduce((n, d) => n + deficit(d), 0)}{" "}
+          .reduce((n, d) => n + deficit(d), 0).toLocaleString("en-US")}{" "}
         kcal · 称重{" "}
         {state.weights.filter((w) => w.date.startsWith(month)).length} 次
       </p>
       <small>
-        ● 已记全　○ 部分记录　<span className="month-weight-key"><Scale size={12} aria-hidden="true" /> 有称重记录</span>。数字为缺口（kcal），负数为盈余，~
-        为暂估。累计缺口仅含已完成识别的记全日。
+        ● 已记全　○ 部分记录　<span className="month-weight-key"><Scale size={12} aria-hidden="true" /> 有称重记录</span>。数字为缺口（kcal），负数为盈余，虚线下划线表示暂估。累计缺口仅含有食品入账且食品识别已完成的记全日。
       </small>
     </section>
   );

@@ -48,7 +48,7 @@ export function EnergyCard({ d, sum, burn, s, change, setModal, close, deletingP
         <button className="ledger-status" aria-pressed={d.complete} title={d.complete ? "点击重新编辑" : "标为记全"}
           disabled={deletingPhoto} onClick={toggleComplete}>
           {d.complete ? <Check size={14} /> : <Circle size={11} />}
-          {d.complete ? "已记全" : (d.entries.length ? "部分记录" : "未记录") + " · 标为记全"}
+          {d.complete ? "已记全" : (s.days[d.date] ? "部分记录" : "未记录") + " · 标为记全"}
         </button>
       </div>
       <div className="ledger-overview" data-over={over}>
@@ -70,7 +70,7 @@ export function EnergyCard({ d, sum, burn, s, change, setModal, close, deletingP
             {ratio !== null && <b>{Math.round(ratio * 100)}%</b>}
           </div>}
           <p>{over ? "偶尔多吃一点没关系，明天恢复节奏就好" :
-            d.complete ? "当日饮食已记全" : d.entries.length ? "晚餐可优先补充优质蛋白" : "新的一天，从记录第一餐开始吧"}</p>
+            d.complete ? "当日饮食已记全" : d.entries.length ? "当日饮食记录中" : "今天还没有已入账的食品"}</p>
         </div>
       </div>
       <MacroBalance key={d.date} d={d} sum={sum} deficit={plan.source === "plan" ? plan.deficit : null} />

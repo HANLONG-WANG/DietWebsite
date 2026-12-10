@@ -2,10 +2,10 @@
 import { useDialogs } from "@/components/ui-kit/dialogs";
 import { Camera, Plus, MoreHorizontal, X } from "lucide-react";
 import { MealPhotos, PhotoEditor } from "@/components/journal/photo-journal";
-import { groupOf, localClock } from "@/lib/meal-time";
+import { MealClock } from "./meal-clock";
 import { type Meal } from "@/lib/types";
 import { MEALS } from "@/lib/data";
-import { totals, round, today } from "@/lib/model";
+import { totals, round } from "@/lib/model";
 import { mealIcons } from "@/components/journal/display";
 import { type JournalProps } from "@/components/journal/journal-props";
 export function MealCard({
@@ -95,31 +95,18 @@ export function MealCard({
             </div>
             {entries.length > 0 ? (
               <div className="food-list">
-                {Array.from(new Set(entries.map(groupOf))).map((group, index) => {
-                  const first = entries.find(e => groupOf(e) === group)!;
-                  function setTime(time: string) {
-                    updateDay(day => ({ ...day, entries: day.entries.map(e =>
-                      e.meal === meal && groupOf(e) === group
-                        ? { ...e, mealTime: time ? { time, source: "manual" } : undefined } : e) }));
-                  }
-                  return <label className="meal-clock" key={group}>
-                    {MEALS[meal]}{entries.some(e => groupOf(e) !== group) ? index + 1 : ""}用餐时间
-                    <input key={first.mealTime?.time ?? ""} type="time" disabled={d.complete}
-                      defaultValue={first.mealTime?.time ?? ""}
-                      onBlur={e => { if (e.target.value !== (first.mealTime?.time ?? "")) setTime(e.target.value); }} />
-                    {meal === "snack" && !d.complete && date === today() &&
-                      <button type="button" className="text-button" onClick={() => setTime(localClock(new Date()))}>刚吃完</button>}
-                  </label>;
-                })}
                 {entries.map((e) => (
                   <div className="food-row" key={e.id}>
-                    <button onClick={() => foodModal(meal, e)}>
-                      <span>{e.name}</span>{e.mealTime && <small>{e.mealTime.time}</small>}
-                      <small>
-                        {Math.round(e.quantity * 10) / 10} {e.unit} · {e.basis}
-                      </small>
+                    <div className="food-info">
+                      <div className="food-title-line">
+                        <button className="food-name" onClick={() => foodModal(meal, e)}>{e.name}</button>
+                        <MealClock name={e.name} value={e.mealTime} readOnly={d.complete}
+                          onSave={mealTime => updateDay(day => ({ ...day, entries: day.entries.map(item =>
+                            item.id === e.id ? { ...item, mealTime } : item) }))} />
+                      </div>
+                      <small>{Math.round(e.quantity * 10) / 10} {e.unit} · {e.basis}</small>
                       {e.note && <small>{e.note}</small>}
-                    </button>
+                    </div>
                     <span>
                       {round(e.kcal)} <small>kcal</small>
                     </span>
@@ -139,7 +126,7 @@ export function MealCard({
                 ))}
               </div>
             ) : null}
-            <MealPhotos
+            <MealPhotos entries={entries}
               jobs={photos.jobs.filter((job) => job.meal === meal)}
               disabled={d.complete || deletingPhoto}
               onDelete={deletePhoto}

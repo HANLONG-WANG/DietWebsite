@@ -18,6 +18,16 @@ import {
 import { dayPlan } from "./energy-plan";
 import type { Day, Entry, State } from "./types";
 
+// Older backups retain whole-ride estimates. Report inputs contain only the recorded evidence.
+export function reportDay(day: Day): Day {
+  if (!day.rides?.some(ride => ride.estimate)) return day;
+  return { ...day, rides: day.rides.map(ride => {
+    const recorded = { ...ride };
+    delete recorded.estimate;
+    return recorded;
+  }) };
+}
+
 export function nutrition(entries: Entry[]) {
   const total = totals(entries);
   function macro(key: "protein" | "fat" | "carbs") {
@@ -88,7 +98,6 @@ export function ridingDay(s: State, d: Day, weights = trend(s, d.date)) {
     rides: rides.map((r) => ({
       id: r.id,
       result: r.result,
-      estimate: r.estimate,
       imageCount: r.imageCount,
       text: r.text.slice(0, 1000),
       textContinues: r.text.length > 1000,

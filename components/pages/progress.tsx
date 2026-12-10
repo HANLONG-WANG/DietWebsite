@@ -40,7 +40,9 @@ export function Progress({
     checks = forecastErrors(s),
     points = trend(s),
     current = currentWeight(s),
-    start = addDays(today(), -range);
+    asOf = today(),
+    start = addDays(asOf, -range),
+    end = addDays(asOf, range);
   const byDate = new Map<string, Record<string, unknown>>();
   for (const p of points.filter((w) => w.date >= start))
     byDate.set(p.date, { date: p.date, actual: p.kg, trend: p.trend });
@@ -50,22 +52,32 @@ export function Progress({
     ["low", f.low],
     ["high", f.high],
   ] as const)
-    for (const p of curve?.rows.filter(
-      (w) => w.date >= start && w.date <= addDays(today(), range),
-    ) ?? [])
-      byDate.set(p.date, {
-        ...byDate.get(p.date),
-        date: p.date,
-        [key]: Math.round(p.kg * 10) / 10,
-      });
+  {
+    if (!curve) continue;
+    const goalDate = curve.reached == null ? null : addDays(asOf, curve.reached);
+    const rows = curve.rows.filter(p => p.date >= start && p.date <= end && (!goalDate || p.date < goalDate));
+    if (goalDate && goalDate <= end)
+      rows.push({ date: goalDate, kg: curve.reached === 0 ? f.start : s.profile.target });
+    for (const p of rows)
+      byDate.set(p.date, { ...byDate.get(p.date), date: p.date, [key]: Math.round(p.kg * 10) / 10 });
+  }
+  const fastGoal = f.low?.reached == null ? null : addDays(asOf, f.low.reached);
+  const weights = [s.profile.target];
+  for (const row of byDate.values())
+    for (const key of ["actual", "trend", "prediction", "plan", "low", "high"])
+      if (typeof row[key] === "number") weights.push(row[key]);
+  const step = Math.max(5, Math.ceil((Math.max(...weights) - Math.min(...weights)) / 25) * 5);
+  const minKg = Math.floor(Math.min(...weights) / step) * step;
+  const maxKg = Math.max(minKg + step, Math.ceil(Math.max(...weights) / step) * step);
+  const ticks = Array.from({ length: 1 + (maxKg - minKg) / step }, (_, i) => minKg + i * step);
   const chart = Array.from(byDate.values())
     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
     .map((p) => ({
       ...p,
       time: Date.parse(String(p.date) + "T12:00:00Z"),
       band:
-        p.low !== undefined && p.high !== undefined
-          ? [p.low, p.high]
+        p.high !== undefined && (p.low !== undefined || (fastGoal && String(p.date) >= fastGoal))
+          ? [p.low ?? s.profile.target, p.high]
           : undefined,
     }));
   const reached = f.actual?.reached,
@@ -150,6 +162,7 @@ export function Progress({
             按计划缺口
           </span>
         </div>
+        <p className="chart-goal">目标体重 {s.profile.target} kg</p>
         <div className="chart">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
@@ -171,7 +184,8 @@ export function Progress({
                 minTickGap={35}
               />
               <YAxis
-                domain={["auto", "auto"]}
+                domain={[minKg, maxKg]}
+                ticks={ticks}
                 tick={{ fontSize: 12 }}
                 unit=""
               />
@@ -198,11 +212,6 @@ export function Progress({
                 y={s.profile.target}
                 stroke="#bcc5a9"
                 strokeDasharray="4 4"
-                label={{
-                  value: `目标 ${s.profile.target}`,
-                  position: "insideBottomRight",
-                  fontSize: 12,
-                }}
               />
               <Area
                 dataKey="band"
@@ -233,7 +242,9 @@ export function Progress({
                 dot={false}
                 connectNulls
               />
-              <Scatter dataKey="actual" fill="#315b46" />
+              <Scatter dataKey="actual" fill="#315b46" shape={(point: { cx?: number; cy?: number }) =>
+                point.cx == null || point.cy == null ? <g /> :
+                  <circle cx={point.cx} cy={point.cy} r={2.5} fill="#315b46" />} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
@@ -293,7 +304,7 @@ export function Progress({
               历史体重按测量间隔平滑；预测起点和校准速度用近 28
               天实际称重拟合。习惯预测至少需要两次相隔一周的称重，最近一次在过去七天内。校准跳过首次称重起的 7 天，再用原始称重拟合。需要最近
               28 天内至少 6 次称重、21 个完整日、21 天称重跨度及区间 80%
-              完整率；偏差只取 35%，限制在 ±200 kcal／日。历史日不随新称重重算。
+              完整率。骑行待识别的日期暂不参加校准；识别完成后按手动值或日程预设计算。偏差只取 35%，限制在 ±200 kcal／日。历史日不随新称重重算。
             </p>
             <a
               href="https://www.niddk.nih.gov/research-funding/at-niddk/labs-branches/laboratory-biological-modeling/integrative-physiology-section/research/body-weight-planner"

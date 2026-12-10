@@ -1,7 +1,7 @@
 "use client";
 import { ImageGroup } from "@/components/ui-kit/lightbox";
 import { useState } from "react";
-import { Plus, ChevronDown, Bike } from "lucide-react";
+import { Plus, ChevronDown, Bike, MoreHorizontal } from "lucide-react";
 import { type Day } from "@/lib/types";
 export function RideRecords({
   day,
@@ -18,6 +18,7 @@ export function RideRecords({
 }) {
   const [open, setOpen] = useState(false);
   const rides = day.rides ?? [];
+  const pending = rides.filter(ride => !ride.result && !ride.deleting).length;
   return (
     <section className="ride-block">
       <div className="ride-heading">
@@ -28,7 +29,7 @@ export function RideRecords({
             aria-controls="ride-records"
             onClick={() => setOpen(!open)}
           >
-            <Bike size={18} /> 骑行记录
+            <Bike size={18} /> 骑行记录 · {rides.length} 趟{pending > 0 && `（${pending} 待识别）`}
             <ChevronDown size={15} className="disclosure-chevron" />
           </button>
         </h3>
@@ -49,14 +50,14 @@ export function RideRecords({
               <span className="tag">
                 {ride.deleting ? "待删除" : ride.result ? "已识别" : "待识别"}
               </span>
+              <details className="ride-actions">
+                <summary aria-label={`第 ${i + 1} 趟骑行更多操作`}><MoreHorizontal size={18} /></summary>
+                <button type="button" disabled={!canDelete} onClick={event => {
+                  event.currentTarget.closest("details")?.removeAttribute("open");
+                  void onDelete(ride.id);
+                }}>{ride.deleting ? "重试删除骑行" : "删除这次骑行"}</button>
+              </details>
             </div>
-            <button
-              className="text-button"
-              disabled={!canDelete}
-              onClick={() => void onDelete(ride.id)}
-            >
-              {ride.deleting ? "重试删除骑行" : "删除这次骑行"}
-            </button>
             {ride.text.length > 500 ? (
               <details>
                 <summary>
@@ -82,11 +83,13 @@ export function RideRecords({
                 <p>{ride.result.description}</p>
                 <p className="quiet">
                   {[
+                    [ride.result.training?.departure, "出发"],
                     [ride.result.distanceKm, "km"],
                     [ride.result.minutes, "分钟"],
                     [ride.result.ascentM, "m 爬升"],
-                    [ride.result.deviceSource ? ride.result.activeKcal : null, "kcal 设备净消耗"],
-                    [ride.estimate?.kcal, "kcal 网站估值"],
+                    [ride.result.training?.averageHr, "bpm 平均心率"],
+                    [ride.result.training?.temperatureC, "°C"],
+                    [ride.result.deviceSource ? ride.result.activeKcal : null, "kcal 设备净消耗（参考）"],
                   ]
                     .filter(([value]) => value != null)
                     .map((pair) => pair.join(" "))

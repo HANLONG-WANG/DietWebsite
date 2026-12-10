@@ -47,7 +47,7 @@ export function DailyReports({
         </div>
         {dateNav}
       </div>
-      <div className="weekly-status">
+      {(!selected || error || loading || pending > 0) && <div className="weekly-status">
         <BookOpen size={22} />
         <div>
           <strong>
@@ -66,7 +66,7 @@ export function DailyReports({
           {!selected && <p>每日任务完成识别后，报告会出现在这里。</p>}
         </div>
         {error && <Button onClick={retry}>重试</Button>}
-      </div>
+      </div>}
       {selected && (
         <ReportPaper
           daily

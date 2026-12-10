@@ -99,12 +99,12 @@ export function Reviews({
         <Metric label="完整记录" value={`${w.complete.length}/7`} unit="天" />
         <Metric
           label="完整日平均摄入"
-          value={w.avg === null ? "—" : round(w.avg)}
+          value={w.avg === null ? "—" : round(w.avg).toLocaleString("en-US")}
           unit="kcal"
         />
         <Metric label="本周称重" value={w.weights.length} unit="次" />
       </div>
-      {w.planComparison && <p className="card">可比较的 {w.planComparison.days} 天 · 计划累计缺口 {round(w.planComparison.planned)} kcal · 估计实际缺口 {round(w.planComparison.actual)} kcal</p>}
+      {w.planComparison && <p className="card">可比较的 {w.planComparison.days} 天 · 计划累计缺口 {round(w.planComparison.planned).toLocaleString("en-US")} kcal · 估计实际缺口 {round(w.planComparison.actual).toLocaleString("en-US")} kcal</p>}
       <div className="weekly-status">
         <NotebookPen size={22} />
         <div>
