@@ -50,12 +50,12 @@ export function cyclingEnergy(day: Day, weight = day.snapshot.weight) {
     return { source: "manual", kcal: (day.activity.cycling * weight) / 105 };
   const rides = (day.rides ?? []).filter((r) => !r.deleting);
   const energies = rides.map(rideEnergy).filter(e => e !== null);
-  if (energies.length) {
+  if (rides.length && energies.length === rides.length) {
     const sources = new Set(energies.map(e => e.source));
-    const source = energies.length < rides.length ? "partial" : sources.size > 1 ? "mixed" : energies[0].source;
+    const source = sources.size > 1 ? "mixed" : energies[0].source;
     return { source, kcal: energies.reduce((sum, e) => sum + e.kcal, 0) * weight / day.snapshot.weight };
   }
-  return { source: "model", kcal: (MODES[day.mode].cycling * weight) / 105 };
+  return { source: rides.length ? "incomplete" : "model", kcal: (MODES[day.mode].cycling * weight) / 105 };
 }
 export function expenditure(
   day: Day,
@@ -119,44 +119,59 @@ function weightFit(points: { date: string; kg: number }[], date: string) {
     spread;
   return { slope, kg: meanY - slope * meanX };
 }
+const calibrationMinimum = "跳过首次称重起的 7 天；需要 28 天内至少 21 天完整记录、6 次称重，且称重跨度至少 21 天";
+const calibrationCoverage = "称重区间的完整记录不足 80%，暂不校准";
+
+function calibrationWindow(
+  end: string, weights: State["weights"], deficits: Map<string, number>,
+): { target: number } | { reason: string } {
+  const first = weights[0], last = weights.at(-1);
+  if (weights.length < 6 || !last || distance(first.date, last.date) < 21)
+    return { reason: calibrationMinimum };
+  let usable = 0, selected = 0, total = 0;
+  for (let i = 1; i <= 28; i++) {
+    const date = addDays(end, -i);
+    const deficit = deficits.get(date);
+    if (deficit === undefined) continue;
+    usable++;
+    if (date >= first.date && date < last.date) {
+      selected++;
+      total += deficit;
+    }
+  }
+  if (usable < 21) return { reason: calibrationMinimum };
+  if (selected / distance(first.date, last.date) < 0.8) return { reason: calibrationCoverage };
+  return { target: -weightFit(weights, end)!.slope * 7700 - total / selected };
+}
+
 export function calibration(s: State, asOf = today()) {
   if (!s.profile.calibration) return { value: 0, reason: "已关闭自动校准" };
-  const start = addDays(asOf, -28);
   const measured = s.weights.filter(w => w.date <= asOf && w.date >= s.profile.startDate)
     .sort((a, b) => a.date.localeCompare(b.date));
-  const firstStable = measured.length ? addDays(measured[0].date, 7) : asOf;
-  const weights = measured.filter(w => w.date >= start && w.date >= firstStable);
-  const days = Object.values(s.days).filter(
-    (d) => d.date >= start && d.date < asOf && usableDay(s, d),
-  );
-  if (
-    weights.length < 6 ||
-    distance(weights[0].date, weights.at(-1)!.date) < 21 ||
-    days.length < 21
-  )
-    return {
-      value: 0,
-      reason: "跳过首次称重起的 7 天；需要 28 天内至少 21 天完整记录、6 次称重，且称重跨度至少 21 天",
-    };
-  const first = weights[0],
-    last = weights.at(-1)!;
-  const span = distance(first.date, last.date);
-  const selected = days.filter(
-    (d) => d.date >= first.date && d.date < last.date,
-  );
-  if (selected.length / span < 0.8)
-    return { value: 0, reason: "称重区间的完整记录不足 80%，暂不校准" };
-  const estimated =
-    selected.reduce(
-      (n, d) =>
-        n + expenditure(d, d.snapshot.weight, 0) - totals(d.entries).kcal,
-      0,
-    ) / selected.length;
-  const observed = -weightFit(weights, asOf)!.slope * 7700;
-  return {
-    value: Math.max(-200, Math.min(200, (observed - estimated) * 0.35)),
-    reason: "根据完整记录与体重趋势保守校准，调整上限 ±200 kcal／日",
-  };
+  if (!measured.length) return { value: 0, reason: calibrationMinimum };
+  const stableStart = addDays(measured[0].date, 7);
+  const weights = measured.filter(w => w.date >= stableStart);
+  const deficits = new Map<string, number>();
+  for (const d of Object.values(s.days)) {
+    if (d.date < asOf && usableDay(s, d))
+      deficits.set(d.date, expenditure(d, d.snapshot.weight, 0) - totals(d.entries).kcal);
+  }
+  const start = addDays(asOf, -28);
+  const current = calibrationWindow(asOf, weights.filter(w => w.date >= start), deficits);
+  if ("reason" in current) return { value: 0, reason: current.reason };
+
+  // Replay one step per eligible weigh-in. Reading a report or creating a
+  // second snapshot on the same date cannot apply the same evidence twice.
+  let value = 0, first = 0, applied = false;
+  for (let i = 0; i < weights.length; i++) {
+    const end = weights[i].date, start = addDays(end, -28);
+    while (weights[first].date < start) first++;
+    const sample = end === asOf ? current : calibrationWindow(end, weights.slice(first, i + 1), deficits);
+    if ("reason" in sample) continue;
+    value = Math.max(-200, Math.min(200, value + 0.35 * (sample.target - value)));
+    applied = true;
+  }
+  return { value, reason: applied ? "每次有效称重对剩余偏差保守校准 35%，调整上限 ±200 kcal／日" : "等待下一次有效称重更新校准" };
 }
 export function makeDay(s: State, date: string): Day {
   return {

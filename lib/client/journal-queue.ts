@@ -25,10 +25,11 @@ export function setWeight(s: State, date: string, weight: Weight | null) {
   if (weight) s.weights[index < 0 ? s.weights.length : index] = weight;
   else if (index >= 0) s.weights.splice(index, 1);
   const day = s.days[date];
-  if (day && !day.complete && date === today()) {
-    s.days[date] = { ...day, rides: day.rides?.map(r => ({ ...r })), snapshot: { ...day.snapshot, weight: currentWeight(s,date),
-      correction: calibration(s,date).value } };
-    refreshRideEstimates(s.days[date]);
+  if (day && !day.complete) {
+    const snapshot = date === today() ? { ...day.snapshot, weight: currentWeight(s,date),
+      correction: calibration(s,date).value } : day.snapshot;
+    s.days[date] = { ...day, rides: day.rides?.map(r => ({ ...r })), snapshot };
+    refreshRideEstimates(s.days[date], weight?.kg);
   }
 }
 export function replay(state: State, queue: Op[]) {

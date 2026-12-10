@@ -1,9 +1,9 @@
 import type { Day, Ride, Snapshot } from "./types";
 
 // These constants and terrain rules are versioned together. Work is in joules.
-export const rideModelVersion = "still-air-v2";
-const totalMassKg = 117, gravity = 9.81, rolling = 0.005;
-const airDensity = 1.2, dragArea = 0.4, drivetrain = 0.97, grossEfficiency = 0.24;
+export const rideModelVersion = "still-air-v3";
+const bikeMassKg = 15, gravity = 9.81, rolling = 0.007;
+const airDensity = 1.2, dragArea = 0.55, drivetrain = 0.97, grossEfficiency = 0.21;
 // Both directions of the school commute show ~187 m of endpoint difference
 // in full-distance lap grades. Only apply it to an identified direction.
 const schoolRiseM = 187;
@@ -36,10 +36,11 @@ function elevation(ride: Ride) {
   return null;
 }
 
-function netKcal(distanceKm: number, minutes: number, ascentM: number, delta: number, snapshot: Snapshot, downhillKm?: number) {
+function netKcal(distanceKm: number, minutes: number, ascentM: number, delta: number, snapshot: Snapshot, riderKg: number, downhillKm?: number) {
   const metres = distanceKm * 1000, speed = metres / (minutes * 60);
   if (!Number.isFinite(delta) || delta > ascentM + 5 || speed > 120 / 3.6) return;
   if (downhillKm != null && downhillKm > distanceKm) return;
+  const totalMassKg = riderKg + bikeMassKg;
   const resistanceN = rolling * totalMassKg * gravity + 0.5 * airDensity * dragArea * speed ** 2;
   const descentM = Math.max(0, ascentM - delta);
   const downhillM = downhillKm == null ? Math.min(metres, descentM / descentGrade) : downhillKm * 1000;
@@ -51,7 +52,7 @@ function netKcal(distanceKm: number, minutes: number, ascentM: number, delta: nu
   return Math.max(0, Math.round(grossKcal - resting(snapshot) * minutes / 1440));
 }
 
-export function estimateRide(ride: Ride, snapshot: Snapshot): Ride["estimate"] {
+export function estimateRide(ride: Ride, snapshot: Snapshot, riderKg = snapshot.weight): Ride["estimate"] {
   const r = ride.result;
   if (!r?.minutes || !r.distanceKm || r.ascentM == null) return;
   if (r.legs) {
@@ -63,7 +64,7 @@ export function estimateRide(ride: Ride, snapshot: Snapshot): Ride["estimate"] {
         Math.abs(sum("ascentM") - r.ascentM) > 2) return;
     let kcal = 0;
     for (const leg of r.legs) {
-      const value = netKcal(leg.distanceKm, leg.minutes, leg.ascentM, leg.ascentM - leg.descentM, snapshot, leg.downhillKm);
+      const value = netKcal(leg.distanceKm, leg.minutes, leg.ascentM, leg.ascentM - leg.descentM, snapshot, riderKg, leg.downhillKm);
       if (value == null) return;
       kcal += value;
     }
@@ -71,14 +72,14 @@ export function estimateRide(ride: Ride, snapshot: Snapshot): Ride["estimate"] {
   }
   const terrain = elevation(ride);
   if (!terrain) return;
-  const kcal = netKcal(r.distanceKm, r.minutes, r.ascentM, terrain.delta, snapshot, r.downhillKm);
+  const kcal = netKcal(r.distanceKm, r.minutes, r.ascentM, terrain.delta, snapshot, riderKg, r.downhillKm);
   if (kcal == null) return;
   return { version: rideModelVersion, kcal, elevationSource: terrain.source };
 }
 
-export function refreshRideEstimates(day: Day) {
+export function refreshRideEstimates(day: Day, measuredKg?: number) {
   for (const ride of day.rides ?? []) {
-    const estimate = estimateRide(ride, day.snapshot);
+    const estimate = estimateRide(ride, day.snapshot, measuredKg);
     if (ride.result) ride.estimate = estimate ?? { version: rideModelVersion, kcal: null, elevationSource: "insufficient-input" };
     else delete ride.estimate;
   }
@@ -88,7 +89,7 @@ export function rideEnergy(ride: Ride) {
   const r = ride.result;
   if (r?.activeKcal != null && r.deviceSource)
     return { source: "device" as const, kcal: r.activeKcal };
-  if (ride.estimate?.version === rideModelVersion && ride.estimate.kcal !== null)
+  if (ride.estimate?.kcal != null)
     return { source: "estimate" as const, kcal: ride.estimate.kcal };
   return null;
 }

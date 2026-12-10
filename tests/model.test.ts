@@ -153,13 +153,19 @@ test("ride energy uses one source and weekly metrics distinguish unknown from ze
   s.days[d.date] = d;
   assert.deepEqual(cyclingEnergy(d), { source: "device", kcal: 370 });
   d.rides.push({ ...ride, id: crypto.randomUUID(), result: null });
-  assert.deepEqual(cyclingEnergy(d), {source:"partial",kcal:370});
+  assert.deepEqual(cyclingEnergy(d), { source: "incomplete", kcal: 320 });
+  d.complete = true;
+  d.entries = [food];
+  assert.equal(weekStats(s, d.date).complete.length, 0);
+  d.rides[1].result = { ...ride.result, deviceSource: undefined, activeKcal: null };
+  assert.deepEqual(cyclingEnergy(d), { source: "incomplete", kcal: 320 });
+  assert.equal(weekStats(s, d.date).complete.length, 0);
   d.activity.cycling = 600;
   assert.deepEqual(cyclingEnergy(d), { source: "manual", kcal: 480 });
   const w = weekStats(s, d.date).cycling.totals;
   assert.equal(w.count, 2);
-  assert.equal(w.pending, 1);
-  assert.deepEqual(w.ascentM, { total: 0, count: 1 });
+  assert.equal(w.pending, 0);
+  assert.deepEqual(w.ascentM, { total: 0, count: 2 });
 });
 test("daily reports depend on that day's sources and exclude saved reports", async () => {
   const s = defaultState(), day = "2026-11-02";
@@ -236,8 +242,12 @@ test("whole-ride descent changes the net estimate while raw vendor kcal and HR d
   refreshRideEstimates(d);
   assert.ok(cyclingEnergy(d).kcal > downhill.kcal);
   assert.equal(ride.result.activeKcal, 1234);
-  assert.equal(cyclingEnergy(d).kcal, Math.round((6.41e3 * (.005*117*9.81 + .5*1.2*.4*(6410/900)**2) + 117*9.81*9) /
-    (4184*.97*.24) - (10*d.snapshot.weight + 6.25*d.snapshot.height - 5*d.snapshot.age + 5)*15/1440));
+  const expected = (riderKg: number) => Math.round((6410 * (.007*(riderKg+15)*9.81 + .5*1.2*.55*(6410/900)**2) +
+    (riderKg+15)*9.81*9) / (4184*.97*.21) - (10*d.snapshot.weight + 6.25*d.snapshot.height - 5*d.snapshot.age + 5)*15/1440);
+  assert.equal(cyclingEnergy(d).kcal, expected(d.snapshot.weight));
+  refreshRideEstimates(d, 95);
+  assert.equal(cyclingEnergy(d).kcal, expected(95));
+  assert.ok(expected(95) < expected(d.snapshot.weight));
 });
 
 test("first calibration skips the early weigh-ins and fits later raw weights", () => {
@@ -273,4 +283,21 @@ test("a downhill section cannot pay for later flat kilometres; grouped input sum
   assert.ok(kcal > spread);
   const grouped = { ...ride, result: { ...result, distanceKm: 60, minutes: 180, ascentM: 120, legs: [result, result] } };
   assert.equal(estimateRide(grouped, day.snapshot)!.kcal, 2 * kcal);
+});
+
+test("calibration closes the remaining gap once per eligible weigh-in", () => {
+  const s = defaultState(), start = "2026-12-01";
+  for (let i = 0; i <= 30; i++) {
+    const date = addDays(start, i), d = makeDay(s, date);
+    d.complete = true;
+    // Observed loss corresponds to 770 kcal/day; baseline underestimates by 100.
+    d.entries = [{ ...food, kcal: expenditure(d, d.snapshot.weight, 0) - 670 }];
+    s.days[date] = d;
+    if (i !== 29) s.weights.push({ date, id: date, note: "", kg: 105 - i * 0.1 });
+  }
+  const value = (date: string) => Math.round(calibration(s, date).value * 100) / 100;
+  assert.equal(value("2026-12-29"), 35);
+  assert.equal(value("2026-12-30"), 35);
+  assert.equal(value("2026-12-31"), 57.75);
+  assert.equal(value("2026-12-31"), 57.75);
 });

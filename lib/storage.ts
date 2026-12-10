@@ -117,7 +117,7 @@ export async function readDay(owner: string | null, date: string) {
     Record<string, unknown>
   >([
     headerQuery(),
-    sql("SELECT data,version FROM days WHERE date=?", date),
+    sql("SELECT days.data,days.version,weights.kg FROM days LEFT JOIN weights USING(date) WHERE days.date=?", date),
     sql(
       `SELECT id,body FROM ride_text_chunks WHERE ${chunkRange} ORDER BY id`,
       ...range(date),
@@ -134,6 +134,7 @@ export async function readDay(owner: string | null, date: string) {
           chunks.results as { id: string; body: string }[],
         )
       : null,
+    measuredKg: record?.kg == null ? undefined : Number(record.kg),
     version: record ? Number(record.version) : null,
     header: row,
     dailyReviews: reviews.results.map((r) => JSON.parse(String(r.data))),
@@ -150,14 +151,15 @@ type DayExtras = {
 export async function mutateDay(
   owner: string | null,
   date: string,
-  edit: (day: Day) => DayExtras | void,
+  edit: (day: Day, measuredKg?: number) => DayExtras | void,
 ) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const current = await readDay(owner, date);
     const initial = current.day ? null : await load(owner);
     const day = current.day ?? makeDay(initial!.state, date);
     const original = current.day && sourceJson(day);
-    const extras = edit(day) ?? {};
+    const measuredKg = current.measuredKg ?? initial?.state.weights.find(w => w.date === date)?.kg;
+    const extras = edit(day, measuredKg) ?? {};
     if (
       original &&
       !extras.condition &&
@@ -166,7 +168,7 @@ export async function mutateDay(
     )
       return day;
     day.updatedAt = new Date().toISOString();
-    const { data, chunks } = storeDay(day);
+    const { data, chunks } = storeDay(day, measuredKg);
     const extraCondition = extras.condition ?? "1";
     const queries: D1PreparedStatement[] = current.header
       ? []
@@ -292,10 +294,9 @@ export async function changeWeight(
       bump("changes()=1"),
       sql(
         `UPDATE days SET data=?,
-        version=${revision} WHERE changes()=1 AND date=? AND date=? AND json_extract(data,'$.complete')=0`,
-        sameDay ? storeDay(sameDay).data : null,
+        version=${revision} WHERE changes()=1 AND date=? AND json_extract(data,'$.complete')=0`,
+        sameDay ? storeDay(sameDay, after?.kg).data : null,
         date,
-        today(),
       ),
       headerQuery(),
       sql(
@@ -373,8 +374,9 @@ export async function replaceAll(owner: string, state: State) {
       "ride_text_chunks",
     ])
       queries.push(sql(`DELETE FROM ${table} WHERE ${guard}`, ...args));
+    const measured = new Map(state.weights.map(w => [w.date, w.kg]));
     for (const day of Object.values(state.days)) {
-      const { data, chunks } = storeDay(day);
+      const { data, chunks } = storeDay(day, measured.get(day.date));
       queries.push(
         sql(
           `INSERT INTO days SELECT ?,?,?,? WHERE ${guard}`,
