@@ -70,7 +70,7 @@ export async function completeRide(
     else {
       // A second pass can supply previously missing terrain or verified
       // provenance. Keep original readings, training and description.
-      for (const key of ["descentM", "startElevationM", "endElevationM", "route"] as const) {
+      for (const key of ["legs", "descentM", "downhillKm", "startElevationM", "endElevationM", "route"] as const) {
         if (ride.result[key] == null && result[key] != null)
           Object.assign(ride.result, { [key]: result[key] });
       }

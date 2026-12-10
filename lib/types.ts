@@ -39,9 +39,12 @@ export type Snapshot = {
   model: string;
 };
 export type RideTraining = import("zod").infer<typeof import("./validation").rideTraining>;
+export type RideLeg = { distanceKm: number; minutes: number; ascentM: number; descentM: number; downhillKm?: number };
 export type RideResult = {
+  legs?: RideLeg[];
   training?: RideTraining;
   descentM?: number;
+  downhillKm?: number;
   startElevationM?: number;
   endElevationM?: number;
   route?: "home-school" | "school-home";

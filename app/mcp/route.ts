@@ -40,7 +40,8 @@ const tools = [
   { name: "read_ride_image", description: "读取骑行的一张原始截图，index 从 0 开始。", inputSchema: object({ day: dayField, id: uuid, index: { type: "integer", minimum: 0 } }) },
   { name: "complete_ride_recognition", description: "按原日期和编号保存骑行指标及摘要，未知指标填 null。", inputSchema: object({
     day: dayField, id: uuid, result: object({ distanceKm: nutrient, minutes: nutrient, ascentM: nutrient, activeKcal: nutrient,
-      descentM: number, startElevationM: {type:"number"}, endElevationM: {type:"number"},
+      legs: {type:"array", minItems:2, maxItems:50, items:object({distanceKm:number, minutes:number, ascentM:number, descentM:number, downhillKm:number}, ["distanceKm","minutes","ascentM","descentM"])},
+      downhillKm: number, descentM: number, startElevationM: {type:"number"}, endElevationM: {type:"number"},
       route: {enum:["home-school","school-home"]}, deviceSource: {enum:["power-meter","verified-device"]}, training: trainingSchema, description: { type: "string", minLength: 1, maxLength: 1000 } }, ["distanceKm","minutes","ascentM","activeKcal","description"]),
   }) },
   { name: "list_daily_review_jobs", description: "列出需要生成或更新日报的日期，以及是否仍需等待识别。", inputSchema: object({}) },

@@ -262,3 +262,15 @@ test("meal time defaults use the journal date and Tokyo mealtime", async () => {
   assert.equal(recordedMealTime("2026-12-09", "lunch", time), undefined);
   assert.equal(recordedMealTime("2026-12-10", "dinner", time), undefined);
 });
+
+test("a downhill section cannot pay for later flat kilometres; grouped input sums independent rides", async () => {
+  const { estimateRide } = await import("../lib/ride-energy");
+  const day = makeDay(defaultState(), "2026-12-09");
+  const result = { distanceKm: 30, minutes: 90, ascentM: 60, descentM: 245, downhillKm: 8, activeKcal: null, description: "" };
+  const ride = { id: "a", imageSet: "i", imageCount: 0, text: "", result };
+  const kcal = estimateRide(ride, day.snapshot)!.kcal!;
+  const spread = estimateRide({ ...ride, result: { ...result, downhillKm: 30 } }, day.snapshot)!.kcal!;
+  assert.ok(kcal > spread);
+  const grouped = { ...ride, result: { ...result, distanceKm: 60, minutes: 180, ascentM: 120, legs: [result, result] } };
+  assert.equal(estimateRide(grouped, day.snapshot)!.kcal, 2 * kcal);
+});

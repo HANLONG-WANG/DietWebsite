@@ -1,12 +1,14 @@
 import type { Day, Ride, Snapshot } from "./types";
 
 // These constants and terrain rules are versioned together. Work is in joules.
-export const rideModelVersion = "still-air-v1";
+export const rideModelVersion = "still-air-v2";
 const totalMassKg = 117, gravity = 9.81, rolling = 0.005;
 const airDensity = 1.2, dragArea = 0.4, drivetrain = 0.97, grossEfficiency = 0.24;
 // Both directions of the school commute show ~187 m of endpoint difference
 // in full-distance lap grades. Only apply it to an identified direction.
 const schoolRiseM = 187;
+// Reference downhill grade for summaries without a measured descending distance.
+const descentGrade = 0.03;
 
 export const resting = (s: Snapshot) =>
   10 * s.weight + 6.25 * s.height - 5 * s.age + (s.sex === "male" ? 5 : -161);
@@ -34,19 +36,43 @@ function elevation(ride: Ride) {
   return null;
 }
 
+function netKcal(distanceKm: number, minutes: number, ascentM: number, delta: number, snapshot: Snapshot, downhillKm?: number) {
+  const metres = distanceKm * 1000, speed = metres / (minutes * 60);
+  if (!Number.isFinite(delta) || delta > ascentM + 5 || speed > 120 / 3.6) return;
+  if (downhillKm != null && downhillKm > distanceKm) return;
+  const resistanceN = rolling * totalMassKg * gravity + 0.5 * airDensity * dragArea * speed ** 2;
+  const descentM = Math.max(0, ascentM - delta);
+  const downhillM = downhillKm == null ? Math.min(metres, descentM / descentGrade) : downhillKm * 1000;
+  // Gravity offsets resistance only while descending. Surplus potential
+  // energy dissipated by braking cannot propel the flat part of the ride.
+  const downhillWork = Math.max(0, resistanceN * downhillM - totalMassKg * gravity * descentM);
+  const wheelJ = totalMassKg * gravity * ascentM + resistanceN * (metres - downhillM) + downhillWork;
+  const grossKcal = wheelJ / (4184 * drivetrain * grossEfficiency);
+  return Math.max(0, Math.round(grossKcal - resting(snapshot) * minutes / 1440));
+}
+
 export function estimateRide(ride: Ride, snapshot: Snapshot): Ride["estimate"] {
   const r = ride.result;
   if (!r?.minutes || !r.distanceKm || r.ascentM == null) return;
-  const metres = r.distanceKm * 1000, speed = metres / (r.minutes * 60);
-  if (speed > 120 / 3.6) return;
+  if (r.legs) {
+    // Only complete, non-overlapping activity summaries belong here, never
+    // segments or personal bests. Check against the retained original total.
+    const sum = (key: "distanceKm" | "minutes" | "ascentM") => r.legs!.reduce((n, leg) => n + leg[key], 0);
+    if (Math.abs(sum("distanceKm") - r.distanceKm) > 0.1 ||
+        Math.abs(sum("minutes") - r.minutes) > 1 ||
+        Math.abs(sum("ascentM") - r.ascentM) > 2) return;
+    let kcal = 0;
+    for (const leg of r.legs) {
+      const value = netKcal(leg.distanceKm, leg.minutes, leg.ascentM, leg.ascentM - leg.descentM, snapshot, leg.downhillKm);
+      if (value == null) return;
+      kcal += value;
+    }
+    return { version: rideModelVersion, kcal, elevationSource: "individual-activities" };
+  }
   const terrain = elevation(ride);
-  if (!terrain || !Number.isFinite(terrain.delta) || terrain.delta > r.ascentM + 5) return;
-  const resistance = metres * (rolling * totalMassKg * gravity + 0.5 * airDensity * dragArea * speed ** 2);
-  // Summary approximation: gravity can supply resistance downhill. The work
-  // to lift the bike on actual climbs is still required on a rolling route.
-  const wheelJ = Math.max(totalMassKg * gravity * r.ascentM, resistance + totalMassKg * gravity * terrain.delta);
-  const grossKcal = wheelJ / (4184 * drivetrain * grossEfficiency);
-  const kcal = Math.max(0, Math.round(grossKcal - resting(snapshot) * r.minutes / 1440));
+  if (!terrain) return;
+  const kcal = netKcal(r.distanceKm, r.minutes, r.ascentM, terrain.delta, snapshot, r.downhillKm);
+  if (kcal == null) return;
   return { version: rideModelVersion, kcal, elevationSource: terrain.source };
 }
 
