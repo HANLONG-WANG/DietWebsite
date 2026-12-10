@@ -10,6 +10,7 @@ export function describe(day: string, ride: Ride) {
     id: ride.id,
     text: ride.text,
     result: ride.result,
+    estimate: ride.estimate,
     status: ride.result ? "done" : "pending",
     images: Array.from(
       { length: ride.imageCount },
@@ -65,7 +66,20 @@ export async function completeRide(
   const record = await mutateDay(owner, day, (d) => {
     const ride = d.rides?.find((r) => r.id === id);
     if (!ride || ride.deleting) throw new HttpError(404, "未找到骑行记录");
-    ride.result ??= result;
+    if (!ride.result) ride.result = result;
+    else {
+      // A second pass can supply previously missing terrain or verified
+      // provenance. Keep original readings, training and description.
+      for (const key of ["descentM", "startElevationM", "endElevationM", "route"] as const) {
+        if (ride.result[key] == null && result[key] != null)
+          Object.assign(ride.result, { [key]: result[key] });
+      }
+      if (result.deviceSource && result.activeKcal != null &&
+          (ride.result.activeKcal == null || ride.result.activeKcal === result.activeKcal)) {
+        ride.result.deviceSource ??= result.deviceSource;
+        ride.result.activeKcal ??= result.activeKcal;
+      }
+    }
   });
   return describe(
     day,

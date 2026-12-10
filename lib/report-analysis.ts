@@ -88,6 +88,7 @@ export function ridingDay(s: State, d: Day, weights = trend(s, d.date)) {
     rides: rides.map((r) => ({
       id: r.id,
       result: r.result,
+      estimate: r.estimate,
       imageCount: r.imageCount,
       text: r.text.slice(0, 1000),
       textContinues: r.text.length > 1000,

@@ -2102,3 +2102,6 @@ details a {
   .meals-heading, .meals-heading > div, .meals-heading .recognition-actions { gap: 3px; }
   .recognition-actions .primary { padding-inline: 5px; }
 }
+
+.meal-clock { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .5rem 0; }
+.meal-clock input { width: auto; max-width: 8rem; font: inherit; }

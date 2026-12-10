@@ -1,7 +1,6 @@
 import type {
   State,
   Day,
-  Snapshot,
   Entry,
   Review,
   Ride,
@@ -23,8 +22,8 @@ export function totals(entries: Entry[]) {
     ),
   };
 }
-export const resting = (s: Snapshot) =>
-  10 * s.weight + 6.25 * s.height - 5 * s.age + (s.sex === "male" ? 5 : -161);
+import { resting, rideEnergy } from "./ride-energy";
+export { resting };
 export function rideTotals(rides: Ride[]) {
   function metric(key: "distanceKm" | "minutes" | "ascentM" | "activeKcal") {
     const values = rides.flatMap((r) =>
@@ -35,6 +34,7 @@ export function rideTotals(rides: Ride[]) {
       count: values.length,
     };
   }
+  const energies = rides.map(rideEnergy).filter(e => e !== null);
   return {
     count: rides.length,
     pending: rides.filter((r) => !r.result).length,
@@ -42,20 +42,18 @@ export function rideTotals(rides: Ride[]) {
     minutes: metric("minutes"),
     ascentM: metric("ascentM"),
     activeKcal: metric("activeKcal"),
+    effectiveKcal: { count: energies.length, total: energies.length ? energies.reduce((sum, e) => sum + e.kcal, 0) : null },
   };
 }
 export function cyclingEnergy(day: Day, weight = day.snapshot.weight) {
   if (day.activity.cycling !== null)
     return { source: "manual", kcal: (day.activity.cycling * weight) / 105 };
   const rides = (day.rides ?? []).filter((r) => !r.deleting);
-  if (rides.some((r) => r.result?.activeKcal != null)) {
-    const kcal = rides.reduce((sum, r) => sum + (r.result?.activeKcal ?? 0), 0);
-    return {
-      source: rides.every((r) => r.result?.activeKcal != null)
-        ? "device"
-        : "partial",
-      kcal: (kcal * weight) / day.snapshot.weight,
-    };
+  const energies = rides.map(rideEnergy).filter(e => e !== null);
+  if (energies.length) {
+    const sources = new Set(energies.map(e => e.source));
+    const source = energies.length < rides.length ? "partial" : sources.size > 1 ? "mixed" : energies[0].source;
+    return { source, kcal: energies.reduce((sum, e) => sum + e.kcal, 0) * weight / day.snapshot.weight };
   }
   return { source: "model", kcal: (MODES[day.mode].cycling * weight) / 105 };
 }
@@ -103,7 +101,7 @@ export function usableDay(s: State, d: Day) {
       (r) =>
         !r.deleting &&
         (!r.result ||
-          (r.result.activeKcal === null && d.activity.cycling === null)),
+          (!rideEnergy(r) && d.activity.cycling === null)),
     )
   );
 }
@@ -124,7 +122,10 @@ function weightFit(points: { date: string; kg: number }[], date: string) {
 export function calibration(s: State, asOf = today()) {
   if (!s.profile.calibration) return { value: 0, reason: "已关闭自动校准" };
   const start = addDays(asOf, -28);
-  const weights = trend(s, asOf).filter((w) => w.date >= start);
+  const measured = s.weights.filter(w => w.date <= asOf && w.date >= s.profile.startDate)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const firstStable = measured.length ? addDays(measured[0].date, 7) : asOf;
+  const weights = measured.filter(w => w.date >= start && w.date >= firstStable);
   const days = Object.values(s.days).filter(
     (d) => d.date >= start && d.date < asOf && usableDay(s, d),
   );
@@ -135,7 +136,7 @@ export function calibration(s: State, asOf = today()) {
   )
     return {
       value: 0,
-      reason: "需要 28 天内至少 21 天完整记录、6 次称重，且称重跨度至少 21 天",
+      reason: "跳过首次称重起的 7 天；需要 28 天内至少 21 天完整记录、6 次称重，且称重跨度至少 21 天",
     };
   const first = weights[0],
     last = weights.at(-1)!;

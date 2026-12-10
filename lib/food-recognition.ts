@@ -3,7 +3,8 @@ import type { z } from "zod";
 import type { photoResult } from "./validation";
 import { HttpError, mutateDay } from "./storage";
 import type { foodPhotos } from "../db/schema";
-import type { Meal } from "./types";
+import { localClock } from "./meal-time";
+import type { Meal, MealTime } from "./types";
 
 export type Job = {
   id: string;
@@ -15,6 +16,9 @@ export type Job = {
   deleting: number;
   images: string;
   created_at: string;
+  meal_time: string | null;
+  time_source: MealTime["source"] | null;
+  meal_group: string | null;
   completed_at: string | null;
 };
 export function describe(job: Job) {
@@ -23,6 +27,7 @@ export function describe(job: Job) {
     id: job.id,
     day: job.day,
     meal: job.meal,
+    mealTime: { time: job.meal_time ?? localClock(new Date(job.created_at)), source: job.time_source ?? "upload" },
     status: job.deleting ? "deleting" : job.completed_at ? "done" : "pending",
     grouping: job.grouping,
     note: job.note,
@@ -71,6 +76,9 @@ export async function completeFood(
       if (day.entries.some((e) => e.id.startsWith(`photo-${job.id}-`))) {
         throw new HttpError(409, "该食品已有记录，请重新读取识别任务");
       }
+      const mealGroup = job.meal_group ?? job.id;
+      const previous = day.entries.find(e => e.meal === job.meal && e.mealGroup === mealGroup);
+      const mealTime = previous ? previous.mealTime : describe(job).mealTime;
       for (const [i, { method, basis, note: itemNote, ...food }] of result.items.entries()) {
         const note = result.items.length === 1 ? job.note : itemNote;
         day.entries.push({
@@ -79,7 +87,7 @@ export async function completeFood(
           basis: basis && basis !== note
             ? `${labels[method]} · ${basis}`.slice(0, 200)
             : labels[method],
-          meal: job.meal,
+          meal: job.meal, mealGroup, mealTime,
           id: `photo-${job.id}-${i}`,
         });
       }

@@ -74,6 +74,7 @@ export function JournalPage({
         setModal={setModal}
         close={close}
         deletingPhoto={deletingPhoto}
+        pendingPhotos={photos.jobs.filter(j => j.status === "pending").length}
         setDayComplete={setDayComplete}
       />
       <div className="daily-grid">
@@ -138,6 +139,7 @@ export function JournalPage({
             </div>
           </div>
           <MealCard
+            updateDay={updateDay}
             close={close}
             d={d}
             date={date}

@@ -85,7 +85,8 @@ export function RideRecords({
                     [ride.result.distanceKm, "km"],
                     [ride.result.minutes, "分钟"],
                     [ride.result.ascentM, "m 爬升"],
-                    [ride.result.activeKcal, "kcal 活动消耗"],
+                    [ride.result.deviceSource ? ride.result.activeKcal : null, "kcal 设备净消耗"],
+                    [ride.estimate?.kcal, "kcal 网站估值"],
                   ]
                     .filter(([value]) => value != null)
                     .map((pair) => pair.join(" "))

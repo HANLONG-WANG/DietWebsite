@@ -1,5 +1,9 @@
 // Sites installs the schema before switching Workers. Snapshot and split the last
 // legacy write together, after the new Worker starts serving requests.
+import { addDays, today } from "./dates";
+import { refreshRideEstimates, rideModelVersion } from "./ride-energy";
+import { mutateDay } from "./storage";
+
 let ready = false;
 
 export async function ensureJournalUpgrade(db: D1Database) {
@@ -7,10 +11,7 @@ export async function ensureJournalUpgrade(db: D1Database) {
   const legacy = await db.prepare(
     "SELECT 1 FROM journal WHERE id='personal' AND json_type(payload,'$.days')='object'",
   ).first();
-  if (!legacy) {
-    ready = true;
-    return;
-  }
+
 
   const statements = [
     `INSERT INTO journal_split_backup(id,owner_id,payload,revision,updated_at)
@@ -30,6 +31,11 @@ export async function ensureJournalUpgrade(db: D1Database) {
      FROM journal j,json_each(j.payload,'$.reviews') r WHERE j.id='personal' ORDER BY r.key`,
     `UPDATE journal SET payload=json_remove(payload,'$.days','$.weights','$.dailyReviews','$.reviews','$._write') WHERE id='personal' AND json_type(payload,'$.days')='object'`,
   ];
-  await db.batch(statements.map((query) => db.prepare(query)));
+  if (legacy) await db.batch(statements.map((query) => db.prepare(query)));
+  const dates = await db.prepare(`SELECT date FROM days WHERE date BETWEEN ? AND ?
+    AND EXISTS(SELECT 1 FROM json_each(data,'$.rides') r WHERE json_type(r.value,'$.result')='object'
+    AND COALESCE(r.value->>'$.estimate.version','')<>?) ORDER BY date`)
+    .bind(addDays(today(), -28), today(), rideModelVersion).all<{ date: string }>();
+  for (const { date } of dates.results) await mutateDay(null, date, refreshRideEstimates);
   ready = true;
 }

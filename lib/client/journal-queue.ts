@@ -1,4 +1,5 @@
 import type { Day, State, Weight } from "../types";
+import { refreshRideEstimates } from "../ride-energy";
 import { makeDay, currentWeight, calibration, today } from "../model";
 import {
   applyDay,
@@ -25,8 +26,9 @@ export function setWeight(s: State, date: string, weight: Weight | null) {
   else if (index >= 0) s.weights.splice(index, 1);
   const day = s.days[date];
   if (day && !day.complete && date === today()) {
-    s.days[date] = { ...day, snapshot: { ...day.snapshot, weight: currentWeight(s,date),
+    s.days[date] = { ...day, rides: day.rides?.map(r => ({ ...r })), snapshot: { ...day.snapshot, weight: currentWeight(s,date),
       correction: calibration(s,date).value } };
+    refreshRideEstimates(s.days[date]);
   }
 }
 export function replay(state: State, queue: Op[]) {
@@ -101,5 +103,11 @@ export function dayChanges(before: Day, after: Day): DayOp[] {
     if (!equal(a, b) || (before.mode !== after.mode && key in before.activity))
       Reflect.set(fields, key, { before: a, after: b });
   }
-  return Object.keys(fields).length ? [{ fields }] : [];
+  const ops: DayOp[] = Object.keys(fields).length ? [{ fields }] : [];
+  const update = after.entries.flatMap(entry => {
+    const original = before.entries.find(e => e.id === entry.id);
+    return original && !equal(original, entry) ? [{ before: original, after: entry }] : [];
+  });
+  if (update.length) ops.push({ update });
+  return ops;
 }

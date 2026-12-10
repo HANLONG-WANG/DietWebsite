@@ -15,7 +15,11 @@ export type Food = Nutrients & {
   basis: string;
   source: string;
 };
-export type Entry = Food & { meal: Meal; templateKey?: string; note?: string };
+export type MealTime = {
+  time: string;
+  source: "manual" | "recorded" | "exif" | "upload";
+};
+export type Entry = Food & { meal: Meal; mealTime?: MealTime; mealGroup?: string; templateKey?: string; note?: string };
 export type Profile = {
   height: number;
   age: number;
@@ -37,6 +41,11 @@ export type Snapshot = {
 export type RideTraining = import("zod").infer<typeof import("./validation").rideTraining>;
 export type RideResult = {
   training?: RideTraining;
+  descentM?: number;
+  startElevationM?: number;
+  endElevationM?: number;
+  route?: "home-school" | "school-home";
+  deviceSource?: "power-meter" | "verified-device";
   distanceKm: number | null;
   minutes: number | null;
   ascentM: number | null;
@@ -44,6 +53,7 @@ export type RideResult = {
   description: string;
 };
 export type Ride = {
+  estimate?: { version: string; kcal: number | null; elevationSource: string };
   deleting?: boolean;
   id: string;
   text: string;

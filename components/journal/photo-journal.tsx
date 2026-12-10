@@ -5,7 +5,8 @@ import { useDialogs } from "@/components/ui-kit/dialogs";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, Check, Clock3, ImagePlus, X } from "lucide-react";
 import { MEALS } from "@/lib/data";
-import { preparePhoto, selectPhotoFiles } from "@/lib/prepare-photo";
+import { localClock } from "@/lib/meal-time";
+import { preparePhoto, selectPhotoFiles, photoClocks } from "@/lib/prepare-photo";
 import type { Job as FoodPhotoJob } from "@/lib/food-recognition";
 import type { Meal } from "@/lib/types";
 
@@ -157,6 +158,7 @@ function SelectedPhoto({
 }
 
 function PhotoPicker({
+  readMealTime = false,
   files,
   disabled,
   preparing,
@@ -168,6 +170,7 @@ function PhotoPicker({
   preparing: boolean;
   onPreparing: (value: boolean) => void;
   onChange: (files: File[]) => void;
+  readMealTime?: boolean;
 }) {
   const busy = disabled || preparing;
   const cameraInput = useRef<HTMLInputElement>(null),
@@ -182,7 +185,7 @@ function PhotoPicker({
     try {
       for (const file of selected) {
         try {
-          ready.push(await preparePhoto(file));
+          ready.push(await preparePhoto(file, readMealTime));
         } catch (error) {
           errors.push(
             `${file.name}：${error instanceof Error ? error.message : "图片解码失败"}`,
@@ -321,6 +324,7 @@ const newFood = () => ({
   id: crypto.randomUUID(),
   files: [] as File[],
   note: "",
+  chosenTime: undefined as string | undefined,
   split: false,
   saved: false,
   preparing: false,
@@ -343,14 +347,20 @@ export function PhotoEditor({
       items.map((item) => (item.id === id ? { ...item, ...changes } : item)),
     );
   }
+  const firstUpload = useRef<string | null>(null);
+  const [groupId] = useState(() => crypto.randomUUID());
   async function upload() {
     setBusy(true);
     setNotice("");
     try {
+      firstUpload.current ??= localClock(new Date());
       for (const item of foods.filter((f) => !f.saved)) {
+        const cameraTime = item.files.map(file => photoClocks.get(file)).find(Boolean);
+        const time = item.chosenTime || cameraTime || firstUpload.current;
+        const source = item.chosenTime ? "manual" : cameraTime ? "exif" : "upload";
         await uploadFiles(
           "/api/food-photos",
-          { id: item.id, day, meal, note: item.note, grouping: item.split ? "split" : "food" },
+          { id: item.id, day, meal, note: item.note, grouping: item.split ? "split" : "food", time, timeSource: source, mealGroup: groupId + "-" + time },
           item.files,
           setNotice,
         );
@@ -384,12 +394,18 @@ export function PhotoEditor({
             {item.saved && " · 已上传"}
           </legend>
           <PhotoPicker
+            readMealTime
             files={item.files}
             disabled={busy || item.saved}
             preparing={item.preparing}
             onPreparing={(preparing) => edit(item.id, { preparing })}
             onChange={(files) => edit(item.id, { files })}
           />
+          <label className="meal-clock">用餐时间
+            <input type="time" value={item.chosenTime ?? item.files.map(f => photoClocks.get(f)).find(Boolean) ?? ""}
+              onChange={e => edit(item.id, { chosenTime: e.target.value || undefined })} />
+            <small>无拍摄时间时默认取上传时刻</small>
+          </label>
           <label className="checkbox">
             <input
               type="checkbox"

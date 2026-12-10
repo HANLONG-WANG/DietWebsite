@@ -11,7 +11,8 @@ import {
   writeAuxiliary,
   sameOrigin,
 } from "../../../lib/storage";
-import { date, mealSchema, photoResult } from "../../../lib/validation";
+import { localClock } from "../../../lib/meal-time";
+import { clockTime, date, mealSchema, photoResult } from "../../../lib/validation";
 import { imageKeys, uploadedBatches } from "../../../lib/photo-batches";
 import {
   deleteImages,
@@ -78,6 +79,9 @@ export async function POST(request: Request) {
         id: z.string().uuid(),
         day: date,
         meal: mealSchema,
+        time: clockTime.optional(),
+        timeSource: z.enum(["manual", "exif", "upload"]).optional(),
+        mealGroup: z.string().min(1).max(100).optional(),
         note: z.string().trim().max(1000).optional(),
         grouping: z.enum(["food", "split"]).optional(),
       })
@@ -105,8 +109,8 @@ export async function POST(request: Request) {
     // Recheck at insertion because the day may have been locked during upload.
     const insert = env
       .DB!.prepare(
-        `INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note,grouping)
-      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM journal WHERE owner_id=?) AND COALESCE((SELECT json_extract(data,'$.complete') FROM days WHERE date=?),0)=0`,
+        `INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note,grouping,meal_time,time_source,meal_group)
+      SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM journal WHERE owner_id=?) AND COALESCE((SELECT json_extract(data,'$.complete') FROM days WHERE date=?),0)=0`,
       )
       .bind(
         id,
@@ -117,6 +121,9 @@ export async function POST(request: Request) {
         new Date().toISOString(),
         parsed.data.note ?? null,
         grouping,
+        parsed.data.time ?? localClock(new Date()),
+        parsed.data.timeSource ?? "upload",
+        parsed.data.mealGroup ?? id,
         user.userId,
         day,
       );

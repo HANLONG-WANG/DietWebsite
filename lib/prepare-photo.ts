@@ -1,3 +1,22 @@
+import { localClock } from "./meal-time";
+
+export const photoClocks = new WeakMap<File, string>();
+
+async function originalClock(file: File) {
+  const { parse } = await import("exifr");
+  // Unsupported containers and stripped metadata simply have no camera clock.
+  const tags = await parse(file, { pick: ["DateTimeOriginal", "OffsetTimeOriginal"], reviveValues: false }).catch(() => undefined);
+  const stamp = /^(\d{4}):(\d{2}):(\d{2}) ([01]\d|2[0-3]):([0-5]\d):([0-5]\d)/.exec(tags?.DateTimeOriginal ?? "");
+  if (!stamp) return;
+  const [, y, m, d, h, min, sec] = stamp;
+  const offset = tags.OffsetTimeOriginal;
+  if (typeof offset === "string" && /^[+-]\d{2}:\d{2}$/.test(offset)) {
+    const date = new Date(y + "-" + m + "-" + d + "T" + h + ":" + min + ":" + sec + offset);
+    if (Number.isFinite(date.getTime())) return localClock(date);
+  }
+  return h + ":" + min;
+}
+
 function isMovie(file: File) {
   return /\.(mov|mp4)$/i.test(file.name) || /^video\/(quicktime|mp4)$/i.test(file.type);
 }
@@ -23,7 +42,8 @@ async function loadStillImage(file: File, url: string) {
   }
 }
 
-export async function preparePhoto(file: File) {
+export async function preparePhoto(file: File, readMealTime = false) {
+  const time = readMealTime ? await originalClock(file) : undefined;
   const url = URL.createObjectURL(file);
   let source: HTMLImageElement | ImageBitmap | HTMLVideoElement | undefined;
   try {
@@ -54,7 +74,11 @@ export async function preparePhoto(file: File) {
     ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
     for (const quality of [0.9, 0.72, 0.55]) {
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
-      if (blob && blob.size <= 3 * 1024 * 1024) return new File([blob], "photo.jpg", { type: "image/jpeg" });
+      if (blob && blob.size <= 3 * 1024 * 1024) {
+        const jpeg = new File([blob], "photo.jpg", { type: "image/jpeg" });
+        if (time) photoClocks.set(jpeg, time);
+        return jpeg;
+      }
     }
     throw Error("照片过大，请裁切后重试。");
   } finally {

@@ -148,7 +148,7 @@ test("ride energy uses one source and weekly metrics distinguish unknown from ze
   d.mode = "cycle";
   d.snapshot.weight = 84;
   const ride = { id: crypto.randomUUID(), text: "", imageSet: crypto.randomUUID(), imageCount: 1,
-    result: { distanceKm: 15, minutes: 40, activeKcal: 370, ascentM: 0, description: "通勤" } };
+    result: { distanceKm: 15, minutes: 40, activeKcal: 370, deviceSource: "verified-device" as const, ascentM: 0, description: "通勤" } };
   d.rides = [ride];
   s.days[d.date] = d;
   assert.deepEqual(cyclingEnergy(d), { source: "device", kcal: 370 });
@@ -199,7 +199,7 @@ test("analysis compares prior ride dates and preserves incomplete nutrition", as
   for (const day of ["2026-11-02", date, "2026-11-10"]) {
     const d = s.days[day] = makeDay(s, day);
     d.rides = [{ id: crypto.randomUUID(), imageCount: 0, imageSet: crypto.randomUUID(), text: "通勤",
-      result: { distanceKm: 20, minutes: 60, activeKcal: 330, ascentM: null, description: "同路段" } }];
+      result: { distanceKm: 20, minutes: 60, activeKcal: 330, deviceSource: "verified-device", ascentM: null, description: "同路段" } }];
     d.entries = [{ ...food, protein: 20, fat: 10, carbs: 30 }];
     d.complete = day !== "2026-11-10";
   }
@@ -216,4 +216,49 @@ test("analysis compares prior ride dates and preserves incomplete nutrition", as
   assert.deepEqual(w.completeIntake.nutrition.fat, { knownGrams: null, missing: 1 });
   assert.equal(w.completeIntake.nutrition.energyPercent, null);
   assert.equal(w.deficit, daily.deficit);
+});
+
+test("whole-ride descent changes the net estimate while raw vendor kcal and HR do not", async () => {
+  const { refreshRideEstimates } = await import("../lib/ride-energy");
+  const s = defaultState(), d = makeDay(s, "2026-12-08");
+  const ride = { id: "r", imageSet: "i", imageCount: 0, text: "第 1 圈：6.41 km｜坡度 -2.9%",
+    result: { distanceKm: 6.41, minutes: 15, ascentM: 9, activeKcal: 900, description: "" } };
+  d.rides = [ride]; d.entries = [food]; d.complete = true; d.mode = "cycle";
+  refreshRideEstimates(d);
+  const downhill = cyclingEnergy(d);
+  assert.equal(downhill.source, "estimate");
+  assert.equal(weekStats({ ...s, days: { [d.date]: d } }, "2026-12-07").complete.length, 1);
+  ride.result.activeKcal = 1234;
+  Object.assign(ride.result, { training: { averageHr: 185 } });
+  refreshRideEstimates(d);
+  assert.deepEqual(cyclingEnergy(d), downhill);
+  ride.text = ""; Object.assign(ride.result, { startElevationM: 20, endElevationM: 29 });
+  refreshRideEstimates(d);
+  assert.ok(cyclingEnergy(d).kcal > downhill.kcal);
+  assert.equal(ride.result.activeKcal, 1234);
+  assert.equal(cyclingEnergy(d).kcal, Math.round((6.41e3 * (.005*117*9.81 + .5*1.2*.4*(6410/900)**2) + 117*9.81*9) /
+    (4184*.97*.24) - (10*d.snapshot.weight + 6.25*d.snapshot.height - 5*d.snapshot.age + 5)*15/1440));
+});
+
+test("first calibration skips the early weigh-ins and fits later raw weights", () => {
+  const s = defaultState();
+  const start = "2026-12-01";
+  for (let i = 0; i <= 28; i++) {
+    const date = addDays(start, i), d = makeDay(s, date);
+    d.entries = [{ ...food, kcal: expenditure(d, d.snapshot.weight, 0) - 770 }];
+    d.complete = true; s.days[date] = d;
+    s.weights.push({ date, id: date, note: "", kg: i < 7 ? 105-i*.5 : 102-(i-7)*.1 });
+  }
+  assert.match(calibration(s, "2026-12-28").reason, /需要/);
+  const fitted = calibration(s, "2026-12-29");
+  assert.ok(Math.abs(fitted.value) < 1e-8);
+  assert.match(fitted.reason, /保守校准/);
+});
+
+test("meal time defaults use the journal date and Tokyo mealtime", async () => {
+  const { recordedMealTime } = await import("../lib/meal-time");
+  const time = new Date("2026-12-10T03:04:00Z");
+  assert.equal(recordedMealTime("2026-12-10", "lunch", time)?.time, "12:04");
+  assert.equal(recordedMealTime("2026-12-09", "lunch", time), undefined);
+  assert.equal(recordedMealTime("2026-12-10", "dinner", time), undefined);
 });

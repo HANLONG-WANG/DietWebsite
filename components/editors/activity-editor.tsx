@@ -82,12 +82,12 @@ export function ActivityEditor({
         <p className="quiet">
           当天计入骑行 {round(cyclingEnergy(day).kcal)} kcal（
           {
-            { device: "设备活动热量", partial: "仅合计已有设备热量，部分趟次待补", manual: "手动调整", model: "日程默认" }[
+            { device: "设备活动热量", estimate: "网站物理估值", mixed: "设备与网站估值", partial: "部分趟次待补", manual: "手动调整", model: "日程默认" }[
               cyclingEnergy(day).source
             ]
           }
           ）。
-          留空时优先采用当天各趟骑行的活动热量。手动值和日程默认值按当天体重折算。
+          留空时逐趟采用已核实的设备净热量或网站估值。手动值和日程默认值按当天体重折算。
         </p>
         <Button primary>保存活动</Button>
       </form>

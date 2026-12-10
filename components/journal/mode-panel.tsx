@@ -91,6 +91,15 @@ export function ModePanel({
           </button>
         </div>
       </details>
+      {d.mode === "yamato" && <label className="meal-clock">Yamato 实际工时
+        <input key={d.date + "/" + d.activity.workHours} type="number" min="0" max="24" step="any"
+          placeholder="待填写" disabled={d.complete} defaultValue={d.activity.workHours ?? ""}
+          onBlur={e => {
+            if (!e.target.reportValidity()) return;
+            const workHours = e.target.value === "" ? null : e.target.valueAsNumber;
+            updateDay(day => ({ ...day, activity: { ...day.activity, workHours } }));
+          }} /> 小时
+      </label>}
       <RideRecords
         day={d}
         canAdd

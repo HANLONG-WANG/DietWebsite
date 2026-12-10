@@ -23,8 +23,12 @@ export const food = z.object({
   carbs: opt,
 });
 export const mealSchema = z.enum(["breakfast", "lunch", "dinner", "snack"]);
+export const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const mealTime = z.object({ time: clockTime, source: z.enum(["manual", "recorded", "exif", "upload"]) });
 export const entry = food.extend({
   meal: mealSchema,
+  mealTime: mealTime.optional(),
+  mealGroup: z.string().min(1).max(100).optional(),
   note: z.string().max(1000).optional(),
   templateKey: z.string().optional(),
 });
@@ -73,6 +77,11 @@ export const rideResult = z.object({
   minutes: opt,
   ascentM: opt,
   activeKcal: opt,
+  deviceSource: z.enum(["power-meter", "verified-device"]).optional(),
+  descentM: n.optional(),
+  startElevationM: z.number().min(-500).max(9000).optional(),
+  endElevationM: z.number().min(-500).max(9000).optional(),
+  route: z.enum(["home-school", "school-home"]).optional(),
   training: rideTraining.optional(),
   description: z.string().trim().min(1).max(1000),
 });
@@ -92,6 +101,7 @@ const ride = z
       )
       .optional(),
     result: rideResult.nullable(),
+    estimate: z.object({ version: z.string(), kcal: opt, elevationSource: z.string() }).optional(),
   })
   .refine(
     (r) =>

@@ -14,8 +14,8 @@ function amount(n: number | null) {
   return n === null ? "—" : <>{format(n)} <small>kcal</small></>;
 }
 
-export function EnergyCard({ d, sum, burn, s, change, setModal, close, deletingPhoto, setDayComplete }:
-  Pick<JournalProps, "d" | "sum" | "burn" | "s" | "change" | "setModal" | "close" | "deletingPhoto" | "setDayComplete">) {
+export function EnergyCard({ d, sum, burn, s, change, setModal, close, deletingPhoto, pendingPhotos, setDayComplete }:
+  Pick<JournalProps, "d" | "sum" | "burn" | "s" | "change" | "setModal" | "close" | "deletingPhoto" | "setDayComplete"> & { pendingPhotos: number }) {
   const { confirm } = useDialogs();
   const plan = dayPlan(s, d, burn);
   const reference = plan.intake;
@@ -32,8 +32,11 @@ export function EnergyCard({ d, sum, burn, s, change, setModal, close, deletingP
     <strong>{amount(plan.deficit)} {editable && <Pencil size={12} />}</strong></>;
 
   async function toggleComplete() {
-    if (!d.complete && !d.entries.length && !(await confirm({
-      title: "标记为记全？", body: "当天还没有已入账的食物。", confirmLabel: "仍然记全",
+    if (!d.complete && !(await confirm({
+      title: "全天餐食都录完了吗？",
+      body: pendingPhotos ? `还有 ${pendingPhotos} 组照片待识别。请确认所有正餐和加餐均已提交。` :
+        d.entries.length ? "请确认今天的正餐和加餐均已录入。" : "当天还没有已入账的食物。",
+      confirmLabel: "确认已记全",
     }))) return;
     void setDayComplete(!d.complete);
   }

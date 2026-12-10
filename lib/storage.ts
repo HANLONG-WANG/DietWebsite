@@ -279,6 +279,11 @@ export async function changeWeight(
           ...args,
         )
       : sql(`DELETE FROM weights WHERE date=? AND ${condition}`, date, ...args);
+    const sameDay = basis.state.days[date];
+    if (sameDay && date === today() && !sameDay.complete) {
+      sameDay.snapshot.weight = currentWeight(basis.state, date);
+      sameDay.snapshot.correction = calibration(basis.state, date).value;
+    }
     const [, result, , , head, day, weight] = await env.DB!.batch<
       Record<string, unknown>
     >([
@@ -286,10 +291,9 @@ export async function changeWeight(
       query,
       bump("changes()=1"),
       sql(
-        `UPDATE days SET data=json_set(data,'$.snapshot.weight',?,'$.snapshot.correction',?),
+        `UPDATE days SET data=?,
         version=${revision} WHERE changes()=1 AND date=? AND date=? AND json_extract(data,'$.complete')=0`,
-        currentWeight(basis.state, date),
-        calibration(basis.state, date).value,
+        sameDay ? storeDay(sameDay).data : null,
         date,
         today(),
       ),
