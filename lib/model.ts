@@ -160,18 +160,20 @@ export function calibration(s: State, asOf = today()) {
   const current = calibrationWindow(asOf, weights.filter(w => w.date >= start), deficits);
   if ("reason" in current) return { value: 0, reason: current.reason };
 
-  // Replay one step per eligible weigh-in. Reading a report or creating a
-  // second snapshot on the same date cannot apply the same evidence twice.
-  let value = 0, first = 0, applied = false;
+  // Space corrections seven days apart. Intervening weigh-ins still enter the fit.
+  let value = 0, first = 0;
+  let nextCorrectionDate: string | null = null;
   for (let i = 0; i < weights.length; i++) {
-    const end = weights[i].date, start = addDays(end, -28);
+    const end = weights[i].date;
+    if (nextCorrectionDate && end < nextCorrectionDate) continue;
+    const start = addDays(end, -28);
     while (weights[first].date < start) first++;
     const sample = end === asOf ? current : calibrationWindow(end, weights.slice(first, i + 1), deficits);
     if ("reason" in sample) continue;
     value = Math.max(-200, Math.min(200, value + 0.35 * (sample.target - value)));
-    applied = true;
+    nextCorrectionDate = addDays(end, 7);
   }
-  return { value, reason: applied ? "每次有效称重对剩余偏差保守校准 35%，调整上限 ±200 kcal／日" : "等待下一次有效称重更新校准" };
+  return { value, reason: nextCorrectionDate ? "每隔至少 7 天对剩余偏差保守校准 35%，调整上限 ±200 kcal／日" : "等待下一次有效称重更新校准" };
 }
 export function makeDay(s: State, date: string): Day {
   return {

@@ -285,19 +285,21 @@ test("a downhill section cannot pay for later flat kilometres; grouped input sum
   assert.equal(estimateRide(grouped, day.snapshot)!.kcal, 2 * kcal);
 });
 
-test("calibration closes the remaining gap once per eligible weigh-in", () => {
+test("calibration closes the remaining gap at most once every seven days", () => {
   const s = defaultState(), start = "2026-12-01";
-  for (let i = 0; i <= 30; i++) {
+  for (let i = 0; i <= 36; i++) {
     const date = addDays(start, i), d = makeDay(s, date);
     d.complete = true;
     // Observed loss corresponds to 770 kcal/day; baseline underestimates by 100.
     d.entries = [{ ...food, kcal: expenditure(d, d.snapshot.weight, 0) - 670 }];
     s.days[date] = d;
-    if (i !== 29) s.weights.push({ date, id: date, note: "", kg: 105 - i * 0.1 });
+    s.weights.push({ date, id: date, note: "", kg: 105 - i * 0.1 });
   }
   const value = (date: string) => Math.round(calibration(s, date).value * 100) / 100;
   assert.equal(value("2026-12-29"), 35);
-  assert.equal(value("2026-12-30"), 35);
-  assert.equal(value("2026-12-31"), 57.75);
-  assert.equal(value("2026-12-31"), 57.75);
+  assert.equal(value("2027-01-04"), 35);
+  assert.equal(value("2027-01-05"), 57.75);
+  s.weights = s.weights.filter(w => w.date !== "2027-01-05");
+  assert.equal(value("2027-01-05"), 35);
+  assert.equal(value("2027-01-06"), 57.75);
 });
