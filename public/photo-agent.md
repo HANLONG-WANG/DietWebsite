@@ -21,7 +21,7 @@
 ## 骑行
 
 1. 调用 list_rides（省略 day） 取得所有待识别骑行。逐项读 text 和用 read_ride_image（day、id、index）查看从 0 至 imageCount−1 的每张截图。一条任务对应一次骑行，同一趟的多张截图共同取数。用 list_rides（day） 可查该日全部骑行。
-2. 用原 day 和 id 调用 complete_ride_recognition。distanceKm、minutes（移动分钟）、ascentM 用原始读数，缺项填 null。activeKcal 仅限独立、可确认的设备净活动热量，同时填 deviceSource（power-meter 或 verified-device）。Strava、Coospo、来源不明以及原文中的估算热量一律不用。如有 downhillKm（实际下坡公里数）一并提取。提取整趟 descentM（累计下降米数）或 startElevationM 与 endElevationM；仅在资料明确起终点与方向时填 route（home-school 或 school-home）。不能用单个路段或出发时刻猜测整趟地形。若历史同组截图明确包含多趟独立活动，在 legs 中逐趟保留距离、移动分钟、爬升、累计下降和可获取的下坡公里数，合计须与整组一致。网站独立计算 estimate。description 简述采集情况；不要复制活动描述或 Strava 功率。
+2. 用原 day 和 id 调用 complete_ride_recognition。distanceKm、minutes（移动分钟）、ascentM 用原始读数，缺项填 null。activeKcal 仅限独立、可确认的设备净活动热量，同时填 deviceSource（power-meter 或 verified-device）。Strava、Coospo、来源不明以及原文中的估算热量一律不用。提取整趟 descentM（累计下降米数）或 startElevationM 与 endElevationM；仅在资料明确起终点与方向时填 route（home-school 或 school-home）。不能用单个路段或出发时刻猜测整趟地形。网站独立计算 estimate。description 简述采集情况；不要复制活动描述或 Strava 功率。
    - result.training 可保存明确观察到的数据：departure（日本当地 HH:mm）、temperatureC、整趟 averageHr、enteredZ4（有心率证据时填 true 或 false）、relativeEffort（原始相对强度，包括明确的 0）、intent（easy 或 pushed）。没有的键省略。不能提交扩展字段的客户端仍可提交基础结果，生成报告时用 get_ride 和 read_ride_image 回查原始资料。
    - 仅在确认本次通过同向测试段时写 training.segment。name 固定为「バーミヤンから関大前」，保留该段的 movingSeconds、distanceM、ascentM、averageHr、cadence。只有输入明确按下述物理模型算好的数值才写 modelWatts、ef。分段最佳纪录不能用作本次成绩。
 

@@ -3,8 +3,8 @@ import type { Day } from "./types";
 import { refreshRideEstimates } from "./ride-energy";
 
 type Chunk = { id: string; body: string };
-export function storeDay(day: Day, measuredKg?: number) {
-  refreshRideEstimates(day, measuredKg);
+export function storeDay(day: Day) {
+  refreshRideEstimates(day);
   const chunks: Chunk[] = [];
   const rides = day.rides?.map((ride) => {
     let index = 0;

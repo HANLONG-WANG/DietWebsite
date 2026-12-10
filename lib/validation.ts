@@ -73,14 +73,12 @@ export const rideTraining = z.object({
   }).optional(),
 });
 export const rideResult = z.object({
-  legs: z.array(z.object({ distanceKm: n.positive(), minutes: n.positive(), ascentM: n, descentM: n, downhillKm: n.optional() })).min(2).max(50).optional(),
   distanceKm: opt,
   minutes: opt,
   ascentM: opt,
   activeKcal: opt,
   deviceSource: z.enum(["power-meter", "verified-device"]).optional(),
   descentM: n.optional(),
-  downhillKm: n.optional(),
   startElevationM: z.number().min(-500).max(9000).optional(),
   endElevationM: z.number().min(-500).max(9000).optional(),
   route: z.enum(["home-school", "school-home"]).optional(),
