@@ -62,7 +62,8 @@ export function ActivityEditor({
               type="number"
               min="0"
               max="24"
-              step="0.5"
+              inputMode="decimal"
+              step="any"
               defaultValue={day.activity.workHours ?? ""}
               placeholder="5"
             />

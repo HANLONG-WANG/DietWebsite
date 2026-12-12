@@ -1,6 +1,6 @@
 "use client";
 import { dayLabel } from "./display";
-import { ChevronDown, Check, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Check, Clock3, SlidersHorizontal } from "lucide-react";
 import { RideEditor } from "@/components/journal/photo-journal";
 import { type Mode } from "@/lib/types";
 import { MODES } from "@/lib/data";
@@ -47,7 +47,8 @@ export function ModePanel({
                 key={id}
                 disabled={d.complete}
                 className={d.mode === id ? "mode active" : "mode"}
-                onClick={() =>
+                onClick={() => {
+                  if (d.mode === id) return;
                   updateDay((day) => ({
                     ...day,
                     mode: id as Mode,
@@ -56,8 +57,8 @@ export function ModePanel({
                       workHours: null,
                       extra: 0,
                     },
-                  }))
-                }
+                  }));
+                }}
               >
                 <Icon size={21} />
                 <span>{m.name}</span>
@@ -66,6 +67,33 @@ export function ModePanel({
             );
           })}
         </div>
+        {d.mode === "yamato" && (
+          <label className="work-hours">
+            <Clock3 size={16} aria-hidden="true" />
+            实际工时
+            <input
+              key={d.activity.workHours}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="24"
+              step="any"
+              placeholder="5"
+              disabled={d.complete}
+              defaultValue={d.activity.workHours ?? ""}
+              onBlur={({ currentTarget: input }) => {
+                if (!input.reportValidity()) return;
+                const workHours = input.value === "" ? null : input.valueAsNumber;
+                if (workHours === d.activity.workHours) return;
+                updateDay((day) => ({
+                  ...day,
+                  activity: { ...day.activity, workHours },
+                }));
+              }}
+            />
+            <span>小时</span>
+          </label>
+        )}
         <div className="mode-footer">
           <span>{MODES[d.mode].description}</span>
           <button
@@ -91,15 +119,6 @@ export function ModePanel({
           </button>
         </div>
       </details>
-      {d.mode === "yamato" && <label className="meal-clock">Yamato 实际工时
-        <input key={d.date + "/" + d.activity.workHours} type="number" min="0" max="24" step="any"
-          placeholder="待填写" disabled={d.complete} defaultValue={d.activity.workHours ?? ""}
-          onBlur={e => {
-            if (!e.target.reportValidity()) return;
-            const workHours = e.target.value === "" ? null : e.target.valueAsNumber;
-            updateDay(day => ({ ...day, activity: { ...day.activity, workHours } }));
-          }} /> 小时
-      </label>}
       <RideRecords
         day={d}
         canAdd

@@ -33,7 +33,7 @@ export const MODES: Record<
   yamato: {
     name: "Yamato 上班",
     short: "Yamato",
-    description: "周末 · 5 小时前台接客",
+    description: "前台接客 · 默认 5 小时",
     activity: 550,
     cycling: 0,
   },

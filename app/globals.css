@@ -426,6 +426,26 @@ svg {
   right: 5px;
   width: 9px;
 }
+.work-hours {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  color: var(--green);
+  font-weight: 500;
+}
+.work-hours input {
+  margin-left: auto;
+  width: 5rem;
+  padding: 6px 8px;
+  font-size: 14px;
+  text-align: center;
+}
+.work-hours span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
 .mode-footer {
   display: flex;
   justify-content: space-between;
@@ -2105,8 +2125,6 @@ details a {
   .recognition-actions .primary { padding-inline: 5px; }
 }
 
-.meal-clock { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .5rem 0; }
-.meal-clock input { width: auto; max-width: 8rem; font: inherit; }
 
 .food-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
 .food-title-line .food-name { font-size: 14px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
