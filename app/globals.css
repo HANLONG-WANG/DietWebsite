@@ -429,21 +429,29 @@ svg {
 .work-hours {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-bottom: 10px;
+  gap: 6px;
+  min-height: 44px;
+  margin-bottom: 4px;
   color: var(--green);
+  font-size: 13px;
   font-weight: 500;
 }
 .work-hours input {
   margin-left: auto;
-  width: 5rem;
-  padding: 6px 8px;
+  appearance: textfield;
+  width: 3.75rem;
+  padding: 4px;
+  border-radius: 6px;
+  background: #fafbf7;
   font-size: 14px;
+  line-height: 1.25;
   text-align: center;
+}
+.work-hours input::-webkit-inner-spin-button {
+  appearance: none;
 }
 .work-hours span {
   color: var(--muted);
-  font-size: 13px;
   font-weight: 400;
 }
 .mode-footer {
