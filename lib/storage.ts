@@ -10,7 +10,7 @@ import {
   today,
   calibration,
 } from "./model";
-import type { Day, State, Weight } from "./types";
+import type { AnalysisPhoto, Day, State, Weight } from "./types";
 
 export class HttpError extends Error {
   constructor(
@@ -72,8 +72,8 @@ export async function writeAuxiliary(
   return result.at(-2)!;
 }
 
-export async function load(owner: string | null) {
-  const [header, days, chunks, weights, daily, weekly, pending] =
+export async function load(owner: string | null, includePhotos = false) {
+  const [header, days, chunks, weights, daily, weekly, pending, photos] =
     await env.DB!.batch<Record<string, unknown>>([
       headerQuery(),
       sql("SELECT date,data FROM days"),
@@ -84,10 +84,19 @@ export async function load(owner: string | null) {
       sql(
         "SELECT DISTINCT day FROM food_photos WHERE completed_at IS NULL AND deleting=0",
       ),
+      // Read recognition metadata in the same snapshot as the journal entries.
+      ...(includePhotos ? [sql(
+        `SELECT id, day AS date, meal, meal_group AS mealGroup,
+          meal_time AS time, time_source AS timeSource, note, grouping,
+          json_array_length(images) AS imageCount, created_at AS createdAt,
+          completed_at AS completedAt
+         FROM food_photos WHERE owner_id=? AND deleting=0 ORDER BY day, created_at`,
+        owner,
+      )] : []),
     ]);
   const row = header.results[0] as Header | undefined;
   checkOwner(row, owner);
-  if (!row) return { state: defaultState(), revision: 0 };
+  if (!row) return { state: defaultState(), revision: 0, photos: [] };
   const byDate = new Map<string, { id: string; body: string }[]>();
   for (const chunk of chunks.results as { id: string; body: string }[]) {
     const date = chunk.id.split("/")[0];
@@ -110,7 +119,7 @@ export async function load(owner: string | null) {
       ? { dailyReviews: daily.results.map((r) => JSON.parse(String(r.data))) }
       : {}),
   };
-  return { state, revision: row.revision };
+  return { state, revision: row.revision, photos: (photos?.results ?? []) as AnalysisPhoto[] };
 }
 export async function readDay(owner: string | null, date: string) {
   const [header, days, chunks, reviews] = await env.DB!.batch<

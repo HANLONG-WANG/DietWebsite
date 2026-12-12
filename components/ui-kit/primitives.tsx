@@ -92,7 +92,7 @@ export function Metric({
 }
 export function download(value: unknown, name: string) {
   const url = URL.createObjectURL(
-    new Blob(
+    value instanceof Blob ? value : new Blob(
       [typeof value === "string" ? value : JSON.stringify(value, null, 2)],
       { type: "application/json" },
     ),

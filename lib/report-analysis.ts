@@ -56,7 +56,7 @@ export function nutrition(entries: Entry[]) {
   };
 }
 
-export function ridingDay(s: State, d: Day, weights = trend(s, d.date)) {
+export function ridingDay(s: State, d: Day, weights = trend(s, d.date), textLimit = 1000) {
   const rides = activeRides(d);
   if (!rides.length)
     return {
@@ -99,8 +99,8 @@ export function ridingDay(s: State, d: Day, weights = trend(s, d.date)) {
       id: r.id,
       result: r.result,
       imageCount: r.imageCount,
-      text: r.text.slice(0, 1000),
-      textContinues: r.text.length > 1000,
+      text: r.text.slice(0, textLimit),
+      textContinues: r.text.length > textLimit,
       segmentMetrics: r.result?.training?.segment
         ? segmentMetrics(r.result.training.segment, massKg)
         : null,

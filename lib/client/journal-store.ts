@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { prepareOfflineShell } from "./offline-shell";
 import { Outbox } from "./outbox";
 import { replay, setWeight, type Op, type Pending } from "./journal-queue";
-import type { State, Day, DailyReview, Weight } from "../types";
+import type { AnalysisSnapshot, State, Day, DailyReview, Weight } from "../types";
 import type { Conflict, SettingsOp } from "../journal-ops";
 
 type Full = { state: State; pendingDays: string[] };
@@ -409,12 +409,19 @@ class JournalStore {
       document.removeEventListener("visibilitychange", visibility);
     };
   };
-  async backup() {
+  private async exportSnapshot<T>(url: string) {
     await this.flush();
     if (this.queue().length) throw Error("仍有待同步记录，请联网后再导出");
-    const res = await fetch("/api/state", { cache: "no-store" }),
-      body = (await res.json()) as Full & { error?: string };
-    if (!res.ok) throw Error(body.error);
+    const res = await fetch(url, { cache: "no-store" });
+    const body = (await res.json()) as T & { error?: string };
+    if (!res.ok) throw Error(body.error ?? "导出失败");
+    return body;
+  }
+  analysisSnapshot() {
+    return this.exportSnapshot<AnalysisSnapshot>("/api/state?export=analysis");
+  }
+  async backup() {
+    const body = await this.exportSnapshot<Full>("/api/state");
     return {
       format: "daily-balance-backup",
       version: 2,

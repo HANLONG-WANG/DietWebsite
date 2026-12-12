@@ -476,6 +476,7 @@ function JournalShell({ userId }: { userId: string }) {
           {page === "settings" && (
             <SettingsPanel
               state={s}
+              getAnalysis={() => store.analysisSnapshot()}
               onExport={async () => {
                 try {
                   download(

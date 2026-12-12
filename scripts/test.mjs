@@ -9,6 +9,7 @@ const files = (await readdir("tests")).filter((name) =>
 await build({
   entryPoints: files.map((name) => "tests/" + name),
   bundle: true,
+  loader: { ".md": "text" },
   platform: "node",
   format: "esm",
   outdir,

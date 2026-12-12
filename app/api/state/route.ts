@@ -2,10 +2,16 @@ import { owner } from "@/lib/web-journal";
 import { errorResponse, load } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const id = await owner();
-    const { state } = await load(id);
+    const analysis = new URL(request.url).searchParams.get("export") === "analysis";
+    const id = await owner(analysis ? request : undefined);
+    const { state, photos, revision } = await load(id, analysis);
+    if (analysis) {
+      return Response.json({ state, photos, revision }, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
     const { pendingFoodDays = [], ...journal } = state;
     return Response.json(
       { state: journal, pendingDays: pendingFoodDays },

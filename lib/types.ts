@@ -19,6 +19,19 @@ export type MealTime = {
   time: string;
   source: "manual" | "recorded" | "exif" | "upload";
 };
+export type AnalysisPhoto = {
+  id: string;
+  date: string;
+  meal: Meal;
+  mealGroup: string | null;
+  time: string | null;
+  timeSource: MealTime["source"] | null;
+  note: string | null;
+  grouping: "food" | "split" | "legacy";
+  imageCount: number;
+  createdAt: string;
+  completedAt: string | null;
+};
 export type Entry = Food & { meal: Meal; mealTime?: MealTime; mealGroup?: string; templateKey?: string; note?: string };
 export type Profile = {
   height: number;
@@ -101,3 +114,8 @@ export type State = {
 };
 
 export type DailyReview = Omit<Review, "week" | "kind"> & { day: string };
+export type AnalysisSnapshot = {
+  state: State;
+  photos: AnalysisPhoto[];
+  revision: number;
+};
