@@ -149,10 +149,10 @@
 
 /* Library form */
 .k-lib-form { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 3px 0; display: flex; flex-direction: column; }
-.k-lib-form > .k-chips { margin-bottom: 14px; }
+.k-lib-form > .k-chips, .k-lib-fields > .k-chips { margin-bottom: 14px; }
 .k-lib-form .food-save { position: sticky; bottom: 0; background: #fffefa; margin-top: 12px; }
 .k-lib-form > .primary { margin: 4px 0 8px; }
-.k-lib-form > .k-link { align-self: flex-start; }
+.k-lib-form > .k-link, .k-lib-fields > .k-link { align-self: flex-start; }
 .k-form-h { font-size: 13.5px; margin: 18px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); }
 .form-grid.four { grid-template-columns: repeat(4, 1fr); gap: 0 10px; }
 .k-basis { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 12px; }
@@ -304,3 +304,18 @@
 /* Library photo upload sits in a dialog without bottom padding */
 .k-lib-photo { padding-bottom: 24px; }
 .k-lib-photo .primary { margin-top: 12px; }
+
+/* Library entry: read-only until「编辑」. The fieldset only carries the disabled state. */
+.k-lib-fields { display: contents; }
+.k-readonly input:disabled, .k-readonly select:disabled, .k-readonly textarea:disabled {
+  background: #f7f8f3; border-color: #edf0e5; color: var(--ink); opacity: 1; cursor: default;
+  -webkit-text-fill-color: var(--ink);
+}
+.k-readonly select:disabled { appearance: none; }
+.k-readonly ::placeholder { color: transparent; }
+.k-readonly .k-lib-fields .k-link, .k-readonly .k-unit-row .icon-button, .k-readonly .k-extra-row .k-link { display: none; }
+.k-readonly .k-chips button:disabled:not(.on) { display: none; }
+.k-readonly .k-chips button:disabled.on { opacity: 1; cursor: default; }
+.k-save-row { display: flex; gap: 8px; }
+.k-save-row .button { flex: none; padding-inline: 22px; }
+.k-save-row .primary { flex: 1; }

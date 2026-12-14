@@ -48,7 +48,7 @@ export function FoodLibrary({
 
   function editFood(food?: Food, kind: "ingredient" | "dish" = "ingredient") {
     setModal({
-      title: food ? "编辑" : kind === "ingredient" ? "新建食材" : "新建食物",
+      title: food ? food.name : kind === "ingredient" ? "新建食材" : "新建食物",
       body: (done) => (
         <LibraryFoodForm
           // Re-read the live version so edits made elsewhere are the CAS base.

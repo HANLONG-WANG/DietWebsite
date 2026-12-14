@@ -71,6 +71,8 @@ export function LibraryFoodForm({
   onEditRecipe?: () => void;
 }) {
   const [d, setD] = useState(() => draftOf(food, kind));
+  // An existing entry opens read-only; fields unlock only after「编辑」.
+  const [editing, setEditing] = useState(!food);
   const [error, setError] = useState("");
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD({ ...d, [k]: v });
   const text = (k: keyof Draft) => ({
@@ -128,7 +130,8 @@ export function LibraryFoodForm({
 
   const baseUnits = [...new Set([d.unit, ...d.units.flatMap((u) => [u.unit, u.of])].filter(Boolean))];
   return (
-    <div className="k-lib-form">
+    <div className={editing ? "k-lib-form" : "k-lib-form k-readonly"}>
+      <fieldset className="k-lib-fields" disabled={!editing}>
       <div className="k-chips">
         {(
           [
@@ -254,6 +257,7 @@ export function LibraryFoodForm({
       <Field label="备注（选填）">
         <input maxLength={1000} {...text("note")} />
       </Field>
+      </fieldset>
       {recipe && (
         <div className="k-panel">
           <div className="k-line">
@@ -273,9 +277,28 @@ export function LibraryFoodForm({
       {evidence}
       {error && <p className="k-alert">{error}</p>}
       <div className="food-save">
-        <Button primary onClick={submit}>
-          {food ? "保存修改" : "加入食品库"}
-        </Button>
+        {!editing ? (
+          <Button primary onClick={() => setEditing(true)}>
+            编辑
+          </Button>
+        ) : (
+          <div className="k-save-row">
+            {food && (
+              <Button
+                onClick={() => {
+                  setD(draftOf(food, kind));
+                  setError("");
+                  setEditing(false);
+                }}
+              >
+                取消
+              </Button>
+            )}
+            <Button primary onClick={submit}>
+              {food ? "保存修改" : "加入食品库"}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
