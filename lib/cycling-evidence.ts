@@ -104,11 +104,19 @@ type ComparisonInput = {
   massKg: number | null;
 };
 
+function fatigue(value: Day["feeling"]) {
+  if (typeof value === "string") return value ? value === "有些疲劳" : null;
+  if (value.精力) return value.精力 === "很疲惫" || value.精力 === "有点累";
+  return value.原记录 === "有些疲劳" ? true : null;
+}
+
 export function recordedRecovery(day: Day, previous?: Day): boolean | null {
   const rides = activeRides(previous);
+  const todayFatigue = fatigue(day.feeling);
+  const priorFatigue = previous ? fatigue(previous.feeling) : null;
   if (
     (day.sleep !== null && day.sleep < 7) ||
-    [day.feeling, previous?.feeling].includes("有些疲劳") ||
+    todayFatigue || priorFatigue ||
     rides.reduce((n, r) => n + (r.result?.minutes ?? 0), 0) > 90 ||
     rides.reduce((n, r) => n + (r.result?.distanceKm ?? 0), 0) > 40
   )
@@ -116,8 +124,8 @@ export function recordedRecovery(day: Day, previous?: Day): boolean | null {
   // Free text can record either fatigue or its absence. Leave it for the report reader.
   if (
     !previous?.complete ||
-    !previous.feeling ||
-    !day.feeling ||
+    priorFatigue === null ||
+    todayFatigue === null ||
     day.sleep === null ||
     day.note ||
     previous.note ||

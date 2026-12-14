@@ -35,7 +35,7 @@ const labels: Record<string, string> = {
   mode: "日程",
   branch: "历史记录选项",
   sleep: "睡眠",
-  feeling: "感受",
+  feeling: "身心状态",
   cycling: "骑行",
   workHours: "工作时长",
   extra: "其他活动",

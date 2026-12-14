@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { analysisArchive } from "../lib/client/analysis-export";
+import { dailyInputs } from "../lib/daily-report";
+import { weekAnalysis } from "../lib/report-analysis";
 import { defaultState } from "../lib/data";
 import { makeDay } from "../lib/model";
 import type { AnalysisSnapshot } from "../lib/types";
@@ -38,6 +40,11 @@ function example(): AnalysisSnapshot {
 
 test("analysis ZIP keeps measurements, partial days and full ride evidence distinct", async () => {
   const snapshot = example();
+  const feeling = snapshot.state.days[date].feeling = {
+    精力: "有点累", 心情: "愉快", 其他感受: ["肌肉酸痛", "有干劲"],
+  };
+  assert.deepEqual(dailyInputs(snapshot.state, date).record?.feeling, feeling);
+  assert.deepEqual(weekAnalysis(snapshot.state, date).daily[0].feeling, feeling);
   const archive = await analysisArchive(snapshot);
   const files = unzipSync(new Uint8Array(await archive.arrayBuffer()));
   const read = (name: string) => strFromU8(files[name]);
@@ -51,6 +58,9 @@ test("analysis ZIP keeps measurements, partial days and full ride evidence disti
   assert.equal(complete[header.indexOf("cyclingKcal")], "0");
   assert.equal(pending[header.indexOf("usable")], "false");
   assert.equal(pending[header.indexOf("deficitKcal")], "");
+  const day = JSON.parse(read("days.jsonl").split("\n")[0]);
+  assert.deepEqual(day.feeling, feeling);
+  assert.equal(day.recoveryFromFields, true);
   const ride = JSON.parse(read("rides.jsonl"));
   assert.equal(ride.text, snapshot.state.days[date].rides![0].text);
   assert.equal(ride.result.activeKcal, 250);

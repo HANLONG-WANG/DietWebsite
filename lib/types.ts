@@ -86,7 +86,7 @@ export type Day = {
   activity: { cycling: number | null; workHours: number | null; extra: number };
   note: string;
   sleep: number | null;
-  feeling: string;
+  feeling: string | import("./feelings").Feelings;
   snapshot: Snapshot;
   updatedAt: string;
 };

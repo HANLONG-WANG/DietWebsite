@@ -480,7 +480,7 @@ export async function summary(s: State, week: string): Promise<Review> {
       },
       {
         title: "下周的小行动",
-        text: `${w.complete.length < 5 ? "先把漏记餐次补齐，再判断缺口；" : "继续保留实际替换和加餐记录；"}每周在相近条件下称重几次。${w.complete.some((d) => expenditure(d) - totals(d.entries).kcal > 1000) ? "有完整日的估计缺口超过 1,000 kcal，下周同步记录这些日子的饥饿感与恢复情况。" : "把饥饿、疲劳或睡眠变化记在当天备注中。"}`,
+        text: `${w.complete.length < 5 ? "先把漏记餐次补齐，再判断缺口；" : "继续保留实际替换和加餐记录；"}每周在相近条件下称重几次。${w.complete.some((d) => expenditure(d) - totals(d.entries).kcal > 1000) ? "有完整日的估计缺口超过 1,000 kcal，下周同步记录这些日子的饥饿感与恢复情况。" : "在当天的身心状态中记录饥饿、精力和睡眠变化。"}`,
       },
     ],
   };

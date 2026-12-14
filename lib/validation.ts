@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { feelingTags, scales } from "./feelings";
 export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -128,7 +129,18 @@ export const daySchema = z.object({
   }),
   note: z.string().max(3000),
   sleep: z.number().min(0).max(24).nullable(),
-  feeling: z.string().max(100),
+  feeling: z.union([
+    z.string().max(100),
+    z.object({
+      精力: z.enum(scales.精力),
+      饥饿感: z.enum(scales.饥饿感),
+      身体恢复: z.enum(scales.身体恢复),
+      心情: z.enum(scales.心情),
+      压力: z.enum(scales.压力),
+      其他感受: z.array(z.enum(feelingTags)).max(feelingTags.length),
+      原记录: z.string().max(100),
+    }).partial().strict(),
+  ]),
   snapshot,
   updatedAt: z.string(),
 });

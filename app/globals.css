@@ -749,36 +749,75 @@ svg {
   color: #87927a;
 }
 .note-card {
+  container-type: inline-size;
   padding: 20px;
+  overflow-wrap: anywhere;
 }
 .note-card textarea {
+  display: block;
   resize: vertical;
   background: #fafbf7;
-  border: 1px solid #eef1e7;
+  border: 1px solid var(--line);
   width: 100%;
-  min-height: 90px;
-  border-radius: 7px;
-  padding: 13px;
-  font-size: var(--small-text, 11px);
-  margin-top: 14px;
+  min-height: 82px;
+  border-radius: 9px;
+  padding: 12px;
+  font-size: 14px;
 }
-.feeling-row {
+.state-sleep, .state-sleep > *, .state-title, .state-row > div:first-child,
+.state-summary dt, .state-tags, .state-tags button {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 12px;
-  font-size: var(--small-text, 10px);
-  color: #8e9a81;
   gap: 8px;
 }
-.feeling-row input {
-  width: 48px;
-  padding: 4px;
-  margin: 0 4px;
+.state-sleep, .state-title { justify-content: space-between; }
+.state-sleep, .state-summary {
+  background: #f2f6ef;
+  padding: 16px;
+  margin: 16px 0 0;
+  border-radius: 12px;
 }
-.feeling-row select {
-  width: 115px;
-  padding: 7px;
+.state-sleep { padding-block: 12px; margin-bottom: 20px; }
+.state-sleep input { width: 70px; padding: 5px; text-align: center; font-weight: 600; }
+.state-title { margin-bottom: 12px; flex-wrap: wrap; }
+.state-title strong { font-size: 15px; font-weight: 600; }
+.state-title small, .state-summary dt { color: #627160; font-size: 12px; }
+.state-title.divided { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 20px; }
+.state-row { display: grid; grid-template-columns: 96px 1fr; align-items: center; margin-top: 10px; }
+.state-options { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
+.state-options button, .state-tags button, .state-tags span {
+  border: 1px solid #dce5d7;
+  border-radius: 9px;
+  min-height: 38px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.state-options button[aria-pressed=true] { background: var(--green); border-color: var(--green); color: white; }
+.state-tags { flex-wrap: wrap; margin-top: 14px; }
+.state-tags button, .state-tags span { border-radius: 22px; padding: 5px 12px; gap: 4px; min-height: 34px; }
+.state-tags button[aria-pressed=true], .state-tags span { background: var(--soft); color: var(--green); border-color: var(--green); font-weight: 500; }
+.state-tags span { border: 0; min-height: 0; }
+@media (hover: hover) {
+  .state-tags button:hover, .state-options button:hover { border-color: var(--green); }
+}
+.state-summary { display: grid; grid-template-columns: repeat(3,1fr); row-gap: 16px; }
+.state-summary dt { gap: 6px; font-size: 13px; }
+.state-summary dd { margin: 2px 0 0 22px; font-size: 16px; font-weight: 600; }
+.state-summary > div { padding-left: 16px; border-left: 1px solid #d9e4d3; }
+.note-card blockquote { white-space: pre-wrap; margin: 14px 0 0; border-left: 3px solid #d9e4d3; padding-left: 12px; line-height: 1.8; }
+@container (width > 500px) {
+  .state-summary > div:nth-child(3n+1) { padding: 0; border: 0; }
+}
+@container (width <= 500px) {
+  .state-summary { grid-template-columns: repeat(2,1fr); row-gap: 12px; padding: 12px; }
+  .state-summary > div:nth-child(odd) { padding: 0; border: 0; }
+  .state-summary dd { font-size: 15px; }
+  .state-row { display: block; margin-top: 14px; }
+  .state-options { margin-top: 6px; gap: 4px; }
+  .state-options button { font-size: 12px; }
+  .state-tags { gap: 6px; }
+  .state-tags button { padding-inline: 10px; }
+  .state-title small { font-size: 11px; }
 }
 .footer {
   display: flex;
@@ -1963,12 +2002,7 @@ details a {
   .weight-table span {
     font-size: var(--small-text, 10px);
   }
-  .feeling-row {
-    font-size: var(--small-text, 11px);
-  }
-  .note-card textarea {
-    font-size: 13px;
-  }
+
   .meal-actions button {
     min-height: 40px;
   }
@@ -2063,7 +2097,7 @@ details a {
   body { --small-text: 12px; }
   button { --small-text: 13px; font-size: 13px; }
   body input, body select, body textarea { font-size: 16px !important; min-width: 0; }
-  .feeling-row { flex-wrap: wrap; }
+
   .history-strip { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
   .history-strip button { min-width: 0; padding-inline: 0; }
   .history-strip small { font-size: 12px; }

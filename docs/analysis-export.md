@@ -6,7 +6,7 @@
 
 - date、day 和 week 按 Asia/Tokyo，week 是周一。餐时和出发时间为本地 HH:mm，带 Z 的时间戳为 UTC。asOf 是导出时的日本日期。日记、称重、食品照片任一存在的日期进入 daily.csv，未出现的日期没有这些记录，不能补零。
 - CSV 空字段、JSON 的 null 和缺失字段表示未知或不适用。数值 0 是已知值。complete 为空表示没有日记，false 表示未记全，true 仅表示用户标为记全。usable 要求已记全、有食品入账且没有待识别食品。平均摄入和累计缺口只使用 usable 为 true 的日期。未记全日的 intakeKcal 只是已入账小计。
-- daily.csv 是索引，days.jsonl 是日记及派生指标。两者都由下列明细汇总，不能叠加计算。日记中的 sleep 是前一晚睡眠小时数，feeling、note 是当天记录。按 date 关联各表，食品和骑行分别用 (date, id) 区分。
+- daily.csv 是索引，days.jsonl 是日记及派生指标。两者都由下列明细汇总，不能叠加计算。日记中的 sleep 是前一晚睡眠小时数，note 是当天随手记。feeling 为身心状态对象，含精力、饥饿感、身体恢复、心情、压力和其他感受（多选数组），未选项省略。旧版单选为字符串，补录后保留在「原记录」。空字符串表示未填写。按 date 关联各表，食品和骑行分别用 (date, id) 区分。
 
 ## 体重和能量
 
