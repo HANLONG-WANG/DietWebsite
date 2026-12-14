@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { feelingTags, scales } from "./feelings";
+import { EXTRA_KEYS } from "./nutrients";
 export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -11,23 +12,125 @@ export const date = z
 const n = z.number().finite().min(0).max(100000),
   opt = n.nullable();
 export const mode = z.enum(["cycle", "double", "transit", "yamato", "rest"]);
-export const food = z.object({
+export const extra = z.record(z.enum(EXTRA_KEYS), n);
+const nutrientKey = z.string().max(20);
+const nutrition = z.object({
+  kcal: n,
+  protein: opt,
+  fat: opt,
+  carbs: opt,
+  extra: extra.optional(),
+  incomplete: z.array(nutrientKey).max(40).optional(),
+});
+const unitName = z.string().trim().min(1).max(20);
+export const unitConversion = z.object({ unit: unitName, amount: z.number().positive().max(100000), of: unitName });
+export const origin = z.enum(["自制", "食堂", "餐厅", "便利店", "超市熟食", "其他"]);
+export const take = z.object({
+  batch: z.string().min(1).max(100),
+  mode: z.enum(["portion", "gram", "whole", "remain", "all"]),
+  value: z.number().finite().min(0).max(100000),
+  share: z.number().finite().positive().max(1.000001),
+  at: z.string().min(10).max(40),
+});
+export const component = z.object({
+  id: z.string().min(1).max(100),
+  name: z.string().trim().min(1).max(120),
+  foodId: z.string().max(100).optional(),
+  temp: z.boolean().optional(),
+  quantity: z.number().positive().max(100000),
+  unit: unitName,
+  used: z.number().min(0).max(1).optional(),
+  base: nutrition.extend({ quantity: z.number().positive().max(100000), unit: unitName }),
+  units: z.array(unitConversion).max(20).optional(),
+  amountSource: z.enum(["weighed", "entered", "package", "official", "ai"]).optional(),
+  nutritionSource: z.enum(["label", "library", "official", "database", "ai"]).optional(),
+  take: take.optional(),
+  note: z.string().max(1000).optional(),
+  inferred: z.boolean().optional(),
+  edited: z.boolean().optional(),
+  rawMaterials: z.string().max(3000).optional(),
+});
+export const recognition = z.object({
+  method: z.enum(["label", "lookup", "estimate"]),
+  evidence: z.string().max(2000).optional(),
+  userEdited: z.boolean().optional(),
+});
+const foodCore = nutrition.extend({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(120),
   quantity: z.number().positive().max(100000),
   unit: z.string().min(1).max(20),
   basis: z.string().max(200),
   source: z.string().max(200),
-  kcal: n,
-  protein: opt,
-  fat: opt,
-  carbs: opt,
+  origin: origin.optional(),
+});
+export const food = foodCore.extend({
+  kind: z.enum(["ingredient", "dish"]).optional(),
+  brand: z.string().max(120).optional(),
+  units: z.array(unitConversion).max(20).optional(),
+  rawState: z.enum(["生", "熟"]).optional(),
+  prep: z.string().max(40).optional(),
+  cooking: z.string().max(40).optional(),
+  processing: z.string().max(40).optional(),
+  rawMaterials: z.string().max(3000).optional(),
+  note: z.string().max(1000).optional(),
+  sourcePhotos: z.string().max(100).optional(),
+  evidence: z.string().max(2000).optional(),
+  recipe: z
+    .object({
+      components: z.array(component).max(100),
+      portions: z.number().positive().max(1000).nullable(),
+      weight: z.number().positive().max(100000).nullable(),
+    })
+    .optional(),
+});
+export const batch = nutrition.extend({
+  id: z.string().min(1).max(100),
+  name: z.string().trim().min(1).max(120),
+  date,
+  createdAt: z.string().max(40),
+  origin: origin.optional(),
+  recipeId: z.string().max(100).optional(),
+  components: z.array(component).max(100),
+  portions: z.number().positive().max(1000).nullable(),
+  weight: z.number().positive().max(100000).nullable(),
+  events: z
+    .array(
+      z.discriminatedUnion("kind", [
+        z.object({ id: z.string().min(1).max(100), at: z.string().max(40), kind: z.literal("calibrate"), weight: z.number().positive().max(100000) }),
+        z.object({ id: z.string().min(1).max(100), at: z.string().max(40), kind: z.enum(["discard", "share"]), take, note: z.string().max(500).optional() }),
+      ]),
+    )
+    .max(500),
+  note: z.string().max(1000).optional(),
+  revisions: z
+    .array(
+      z.object({
+        at: z.string().max(40),
+        before: z.object({
+          name: z.string().max(120),
+          components: z.array(component).max(100),
+          portions: z.number().positive().max(1000).nullable(),
+          weight: z.number().positive().max(100000).nullable(),
+          kcal: n,
+          protein: opt,
+          fat: opt,
+          carbs: opt,
+        }),
+        days: z.array(z.object({ date, before: z.number().finite(), after: z.number().finite() })).max(400),
+      }),
+    )
+    .max(50)
+    .optional(),
 });
 export const mealSchema = z.enum(["breakfast", "lunch", "dinner", "snack"]);
 export const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const mealTime = z.object({ time: clockTime, source: z.enum(["manual", "recorded", "exif", "upload"]) });
-export const entry = food.extend({
+export const entry = foodCore.extend({
   meal: mealSchema,
+  components: z.array(component).max(100).optional(),
+  take: take.optional(),
+  recognition: recognition.optional(),
   mealTime: mealTime.optional(),
   mealGroup: z.string().min(1).max(100).optional(),
   note: z.string().max(1000).optional(),
@@ -182,6 +285,7 @@ export const stateSchema = z.object({
       "同一天仅保留一次体重",
     ),
   foods: z.array(food),
+  batches: z.array(batch).optional(),
   meals: z.array(
     z.object({
       id: z.string(),
@@ -209,17 +313,71 @@ export const reviewRequest = z.object({
   sections: reviewSchema.shape.sections.optional(),
 });
 
+// Placeholders hide missing evidence instead of describing food; they are never accepted as lines.
+const PLACEHOLDER = /未明确|未知食材|未知成分|热量补差|补差|其他成分|未识别/;
+const agentBase = z.object({
+  quantity: z.number().positive().max(100000),
+  unit: z.string().trim().min(1).max(20),
+  kcal: n,
+  protein: opt,
+  fat: opt,
+  carbs: opt,
+  extra: extra.optional(),
+});
+/** One ingredient line as the recognition agent reports it. */
+export const agentComponent = z.object({
+  name: z.string().trim().min(1).max(120).refine((v) => !PLACEHOLDER.test(v), "食材名称不能是占位项"),
+  quantity: z.number().positive().max(100000),
+  unit: z.string().trim().min(1).max(20),
+  base: agentBase,
+  foodId: z.string().max(100).optional(),
+  amountSource: z.enum(["weighed", "entered", "package", "official", "ai"]).default("ai"),
+  nutritionSource: z.enum(["label", "library", "official", "database", "ai"]).default("ai"),
+  inferred: z.boolean().optional(),
+  rawMaterials: z.string().trim().max(3000).optional(),
+  note: z.string().trim().max(500).optional(),
+});
 export const photoResult = z.object({
   id: z.string().uuid(),
   items: z
     .array(
-      food.omit({ id: true }).extend({
+      foodCore.omit({ id: true, origin: true, extra: true, incomplete: true }).extend({
         basis: z.string().trim().max(200).default(""),
         source: z.string().trim().min(1).max(200),
         method: z.enum(["label", "lookup", "estimate"]),
         note: z.string().trim().max(1000).optional(),
+        extra: extra.optional(),
+        origin: origin.optional(),
+        evidence: z.string().trim().max(2000).optional(),
+        components: z.array(agentComponent).max(60).optional(),
+        /** On re-recognition: the existing entry this item updates. */
+        replaces: z.string().max(120).optional(),
       }),
     )
     .min(1)
     .max(50),
+});
+/** A library entry built from package photos. Creating it records no intake. */
+export const libraryResult = z.object({
+  id: z.string().uuid(),
+  food: z.object({
+    kind: z.enum(["ingredient", "dish"]),
+    name: z.string().trim().min(1).max(120),
+    brand: z.string().trim().max(120).optional(),
+    quantity: z.number().positive().max(100000),
+    unit: z.string().trim().min(1).max(20),
+    kcal: n,
+    protein: opt,
+    fat: opt,
+    carbs: opt,
+    extra: extra.optional(),
+    units: z.array(unitConversion).max(20).optional(),
+    rawMaterials: z.string().trim().max(3000).optional(),
+    rawState: z.enum(["生", "熟"]).optional(),
+    processing: z.string().trim().max(40).optional(),
+    origin: origin.optional(),
+    source: z.string().trim().min(1).max(200),
+    basis: z.string().trim().max(200).default(""),
+    evidence: z.string().trim().max(2000).optional(),
+  }),
 });

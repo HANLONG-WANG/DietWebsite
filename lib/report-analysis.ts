@@ -31,7 +31,8 @@ export function reportDay(day: Day): Day {
 export function nutrition(entries: Entry[]) {
   const total = totals(entries);
   function macro(key: "protein" | "fat" | "carbs") {
-    const missing = entries.filter((e) => e[key] === null).length;
+    // A known subtotal from partly known lines still counts as missing for this nutrient.
+    const missing = entries.filter((e) => e[key] === null || e.incomplete?.includes(key)).length;
     return {
       knownGrams: missing === entries.length ? null : total[key],
       missing,

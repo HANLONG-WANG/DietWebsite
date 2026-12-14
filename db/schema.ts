@@ -37,6 +37,12 @@ export const foodPhotos = sqliteTable("food_photos", {
   createdAt: text("created_at").notNull(),
   deleting: integer("deleting").notNull().default(0),
   completedAt: text("completed_at"),
+  // "library" jobs create a food library entry and belong to no day or meal.
+  purpose: text("purpose", { enum: ["journal", "library"] }).notNull().default("journal"),
+  // JSON list of evidence the user added later: [{ at, note, imageStart, imageCount }].
+  supplements: text("supplements"),
+  // Set when a recognized job is sent back with new evidence; results then update its entries in place.
+  reprocess: integer("reprocess").notNull().default(0),
 });
 
 // Each staged batch belongs to one upload and becomes visible with the final record.
@@ -97,3 +103,10 @@ export const weeklyReviews = sqliteTable(
   },
   (table) => [index("weekly_reviews_week").on(table.week)],
 );
+// Pantry batches. Consumption is derived from journal entries; `version` serializes stock writes.
+export const foodBatches = sqliteTable("food_batches", {
+  id: text("id").primaryKey(),
+  data: text("data").notNull(),
+  version: integer("version").notNull().default(0),
+  updatedAt: text("updated_at").notNull(),
+});

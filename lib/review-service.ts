@@ -15,12 +15,13 @@ import {
   today,
 } from "./model";
 import { reportDay, weekAnalysis, rideIndex } from "./report-analysis";
+import { dayIngredients, weekIngredients } from "./ingredient-report";
 
 async function pendingFood(owner: string | null) {
   const rows = await env
     .DB!.prepare(
       `SELECT day, COUNT(*) AS count FROM food_photos
-    WHERE completed_at IS NULL AND deleting=0 AND (? IS NULL OR owner_id=?) GROUP BY day`,
+    WHERE completed_at IS NULL AND deleting=0 AND purpose='journal' AND (? IS NULL OR owner_id=?) GROUP BY day`,
     )
     .bind(owner, owner)
     .all<{ day: string; count: number }>();
@@ -35,6 +36,8 @@ export async function dailyReports(owner: string | null, day: string | null) {
     return {
       ...dailyInputs(state, day),
       sourceHash: await dailyHash(state, day),
+      // Ingredient detail is derived from the entries above, so it stays outside the fingerprint.
+      ingredients: dayIngredients(state, day),
       pendingFood: pending.get(day) ?? 0,
       reviews: reviews.filter((r) => r.day === day),
     };
@@ -101,6 +104,7 @@ export async function weeklyReports(owner: string | null, week: string | null) {
     stats: { ...stats, days: stats.days.map(reportDay), complete: stats.complete.map(reportDay) },
     analysis: weekAnalysis(state, week),
     previousWeek: weekAnalysis(state, addDays(week, -7)),
+    ingredients: { week: weekIngredients(state, week), previousWeek: weekIngredients(state, addDays(week, -7)) },
     trend: trend(state, asOf),
     forecast: forecast(state, asOf),
     forecastErrors: forecastErrors(state,asOf),

@@ -9,6 +9,8 @@ import { dayPlan } from "../energy-plan";
 import { calibration, cyclingEnergy, expenditure, resting, trend, usableDay } from "../model";
 import { nutrition, ridingDay } from "../report-analysis";
 import type { AnalysisSnapshot } from "../types";
+import { coverage, entryGap, entryLines } from "../ingredient-usage";
+import { batchStatus, movements, r1, TAKE_MODES } from "../kitchen";
 
 type ImageFile = { path: string; url: string };
 type ImageOptions = { signal: AbortSignal; progress: (done: number, total: number) => void };
@@ -43,11 +45,13 @@ export async function analysisArchive(
   const days = [];
   const entries = [];
   const rides = [];
+  const usage = [];
   // Only dates, numbers and booleans go into CSV. Preserve free text and nulls in JSONL.
   const columns = [
     "date", "kg", "trendKg", "complete", "pendingFood", "usable", "intakeKcal",
     "proteinG", "fatG", "carbsG", "expenditureKcal", "deficitKcal", "plannedDeficitKcal",
     "cyclingKcal", "rides", "pendingRides", "distanceKm", "minutes", "sleepHours",
+    "itemizedKcal", "itemizedShare",
   ];
   const overview = [columns.join(",")];
   for (const date of dates) {
@@ -69,10 +73,12 @@ export async function analysisArchive(
     const totals = riding.totals;
     const grams = (macro: typeof intake.protein) =>
       macro.missing ? null : macro.knownGrams;
+    const itemized = coverage(state, [day]);
     overview.push([
       ...row, usable, intake.kcal, grams(intake.protein), grams(intake.fat),
       grams(intake.carbs), burn, deficit, plan.deficit, cycling.kcal,
       totals.count, totals.pending, totals.distanceKm.total, totals.minutes.total, day.sleep,
+      itemized.itemizedKcal, itemized.itemizedShare === null ? null : r1(itemized.itemizedShare * 100) / 100,
     ].join(","));
 
     days.push({
@@ -84,8 +90,13 @@ export async function analysisArchive(
       expenditureKcal: burn, deficitKcal: deficit, cyclingEnergy: cycling,
       rideTotals: totals, recoveryFromFields: riding.recoveryFromFields,
       massKg: riding.massKg, weightDate: riding.weightDate, weightSource: riding.weightSource,
+      ingredientCoverage: itemized,
     });
-    for (const entry of day.entries) entries.push({ date, ...entry });
+    for (const entry of day.entries) {
+      const gap = entryGap(state, date, entry);
+      entries.push({ date, ...entry, ...(gap ? { lineTotals: gap } : {}) });
+      usage.push(...entryLines(state, date, entry));
+    }
     for (const ride of riding.rides) {
       rides.push({
         date, ...ride,
@@ -98,11 +109,31 @@ export async function analysisArchive(
     images: attachments("food-photos", photo.date, photo.id, photo.imageCount),
   }));
   const loads = [...new Set(dates.map(monday))].map(week => weeklyLoad(state, week));
+  // Pantry: batches with their current state, and every movement out of them in time order.
+  const moves = movements(state);
+  const batches = (state.batches ?? []).map((b) => {
+    const status = batchStatus(b, moves.get(b.id));
+    return { ...b, remaining: status.remaining, remainingWeight: status.remainingWeight, gramsPerShare: status.gramsPerShare };
+  });
+  const stockMovements = (state.batches ?? []).flatMap((b) => [
+    ...(moves.get(b.id) ?? []).map((m) => ({
+      batch: b.id, batchName: b.name, at: m.take.at, kind: m.kind, date: m.date ?? null, owner: m.owner,
+      mode: m.take.mode, modeLabel: TAKE_MODES[m.take.mode], value: m.take.value, share: m.take.share,
+      kcal: r1(b.kcal * m.take.share),
+    })),
+    ...b.events.flatMap((e) => (e.kind === "calibrate" ? [{ batch: b.id, batchName: b.name, at: e.at, kind: "calibrate", weightG: e.weight }] : [])),
+    ...(b.revisions ?? []).map((r) => ({ batch: b.id, batchName: b.name, at: r.at, kind: "correction", before: r.before, days: r.days })),
+  ]).sort((a, b) => a.at.localeCompare(b.at));
   const tables = {
     "days.jsonl": days,
     "weights.jsonl": weights,
     "food_entries.jsonl": entries,
     "food_photos.jsonl": foodPhotos,
+    "ingredient_usage.jsonl": usage,
+    "food_library.jsonl": state.foods.filter((f) => !f.recipe),
+    "recipes.jsonl": state.foods.filter((f) => f.recipe),
+    "food_batches.jsonl": batches,
+    "stock_movements.jsonl": stockMovements,
     "rides.jsonl": rides,
     "weekly_load.jsonl": loads,
     "daily_reviews.jsonl": state.dailyReviews ?? [],
@@ -116,10 +147,11 @@ export async function analysisArchive(
     meals: MEALS,
   };
   const manifest = {
-    format: "daily-balance-analysis", version: 1, exportedAt, asOf,
+    format: "daily-balance-analysis", version: 2, exportedAt, asOf,
     timezone: "Asia/Tokyo", revision, model: MODEL,
     firstDate: dates[0] ?? null, lastDate: dates.at(-1) ?? null,
     pendingFoodDays: [...pending].sort(), includesImages: !!images, imageCount: files.length,
+    ingredientCoverage: coverage(state, Object.values(state.days)),
     rows: {
       "daily.csv": dates.length,
       ...Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.length])),

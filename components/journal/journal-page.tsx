@@ -3,7 +3,7 @@ import { useState } from "react";
 import { MonthCalendar } from "./month-calendar";
 import { dayLabel } from "./display";
 import { toast } from "sonner";
-import { EntryPicker } from "@/components/editors/entry-picker";
+import { EntryPicker, detailsOnly } from "@/components/editors/entry-picker";
 import { Plus, ScanLine, Copy } from "lucide-react";
 import { today, addDays } from "@/lib/model";
 import { Button } from "@/components/ui-kit/primitives";
@@ -123,6 +123,7 @@ export function JournalPage({
                   }
                   setModal(
                     <EntryPicker
+                      state={s}
                       entries={prev.entries}
                       existing={d.entries}
                       onSave={(items) => {
@@ -139,6 +140,7 @@ export function JournalPage({
             </div>
           </div>
           <MealCard
+            s={s}
             updateDay={updateDay}
             close={close}
             d={d}
@@ -166,7 +168,7 @@ export function JournalPage({
                           onSave={(meal) => {
                             addEntries(
                               m.entries.map((e) => ({
-                                ...e,
+                                ...detailsOnly(e),
                                 meal,
                                 templateKey: undefined,
                               })),

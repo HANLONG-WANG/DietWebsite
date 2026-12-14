@@ -10,7 +10,9 @@ import {
   today,
   calibration,
 } from "./model";
-import type { AnalysisPhoto, Day, State, Weight } from "./types";
+import type { AnalysisPhoto, Batch, Day, State, Weight } from "./types";
+import { batchStatus, correctBatch, movements } from "./kitchen";
+import type { BatchOp } from "./journal-ops";
 
 export class HttpError extends Error {
   constructor(
@@ -73,7 +75,7 @@ export async function writeAuxiliary(
 }
 
 export async function load(owner: string | null, includePhotos = false) {
-  const [header, days, chunks, weights, daily, weekly, pending, photos] =
+  const [header, days, chunks, weights, daily, weekly, batches, pending, photos] =
     await env.DB!.batch<Record<string, unknown>>([
       headerQuery(),
       sql("SELECT date,data FROM days"),
@@ -81,8 +83,9 @@ export async function load(owner: string | null, includePhotos = false) {
       sql("SELECT date,id,kg,note FROM weights ORDER BY rowid"),
       sql("SELECT data FROM daily_reviews ORDER BY rowid"),
       sql("SELECT data FROM weekly_reviews ORDER BY rowid"),
+      sql("SELECT id,data,version FROM food_batches ORDER BY rowid"),
       sql(
-        "SELECT DISTINCT day FROM food_photos WHERE completed_at IS NULL AND deleting=0",
+        "SELECT DISTINCT day FROM food_photos WHERE completed_at IS NULL AND deleting=0 AND purpose='journal'",
       ),
       // Read recognition metadata in the same snapshot as the journal entries.
       ...(includePhotos ? [sql(
@@ -90,13 +93,17 @@ export async function load(owner: string | null, includePhotos = false) {
           meal_time AS time, time_source AS timeSource, note, grouping,
           json_array_length(images) AS imageCount, created_at AS createdAt,
           completed_at AS completedAt
-         FROM food_photos WHERE owner_id=? AND deleting=0 ORDER BY day, created_at`,
+         FROM food_photos WHERE owner_id=? AND deleting=0 AND purpose='journal' ORDER BY day, created_at`,
         owner,
       )] : []),
     ]);
   const row = header.results[0] as Header | undefined;
   checkOwner(row, owner);
-  if (!row) return { state: defaultState(), revision: 0, photos: [] };
+  const batchVersions = new Map(
+    batches.results.map((r) => [String(r.id), Number(r.version)]),
+  );
+  if (!row)
+    return { state: defaultState(), revision: 0, photos: [], batchVersions };
   const byDate = new Map<string, { id: string; body: string }[]>();
   for (const chunk of chunks.results as { id: string; body: string }[]) {
     const date = chunk.id.split("/")[0];
@@ -115,11 +122,19 @@ export async function load(owner: string | null, includePhotos = false) {
     ),
     weights: weights.results as Weight[],
     reviews: weekly.results.map((r) => JSON.parse(String(r.data))),
+    ...(batches.results.length
+      ? { batches: batches.results.map((r) => JSON.parse(String(r.data)) as Batch) }
+      : {}),
     ...(daily.results.length
       ? { dailyReviews: daily.results.map((r) => JSON.parse(String(r.data))) }
       : {}),
   };
-  return { state, revision: row.revision, photos: (photos?.results ?? []) as AnalysisPhoto[] };
+  return {
+    state,
+    revision: row.revision,
+    photos: (photos?.results ?? []) as AnalysisPhoto[],
+    batchVersions,
+  };
 }
 export async function readDay(owner: string | null, date: string) {
   const [header, days, chunks, reviews] = await env.DB!.batch<
@@ -151,7 +166,7 @@ export async function readDay(owner: string | null, date: string) {
 
 type DayExtras = {
   condition?: string;
-  args?: string[];
+  args?: (string | number)[];
   statements?: (guard: string, date: string) => D1PreparedStatement[];
 };
 // A successful day CAS receives the next global revision. Until the final bump, only
@@ -159,14 +174,14 @@ type DayExtras = {
 export async function mutateDay(
   owner: string | null,
   date: string,
-  edit: (day: Day) => DayExtras | void,
+  edit: (day: Day) => DayExtras | void | Promise<DayExtras | void>,
 ) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const current = await readDay(owner, date);
     const initial = current.day ? null : await load(owner);
     const day = current.day ?? makeDay(initial!.state, date);
     const original = current.day && sourceJson(day);
-    const extras = edit(day) ?? {};
+    const extras = (await edit(day)) ?? {};
     if (
       original &&
       !extras.condition &&
@@ -347,7 +362,7 @@ export async function insertReview(
 ) {
   const daily = "day" in review;
   const ready = daily
-    ? " AND NOT EXISTS(SELECT 1 FROM food_photos WHERE day=? AND completed_at IS NULL AND deleting=0)"
+    ? " AND NOT EXISTS(SELECT 1 FROM food_photos WHERE day=? AND completed_at IS NULL AND deleting=0 AND purpose='journal')"
     : "";
   const result = await env.DB!.batch<Record<string, unknown>>([
     ...(expected === 0 ? [initializeJournal(owner)] : []),
@@ -380,6 +395,7 @@ export async function replaceAll(owner: string, state: State) {
       "daily_reviews",
       "weekly_reviews",
       "ride_text_chunks",
+      "food_batches",
     ])
       queries.push(sql(`DELETE FROM ${table} WHERE ${guard}`, ...args));
     for (const day of Object.values(state.days)) {
@@ -425,6 +441,16 @@ export async function replaceAll(owner: string, state: State) {
           ...args,
         ),
       );
+    for (const b of state.batches ?? [])
+      queries.push(
+        sql(
+          `INSERT INTO food_batches(id,data,version,updated_at) SELECT ?,?,0,? WHERE ${guard}`,
+          b.id,
+          JSON.stringify(b),
+          new Date().toISOString(),
+          ...args,
+        ),
+      );
     for (const r of state.reviews)
       queries.push(
         sql(
@@ -444,6 +470,167 @@ export async function replaceAll(owner: string, state: State) {
       ),
     );
     if ((await env.DB!.batch(queries)).at(-1)!.meta.changes) return;
+  }
+  throw retryError();
+}
+/** Rejects writes that would take more than a batch holds. */
+export function checkStock(state: State, ids: Iterable<string>) {
+  const moves = movements(state);
+  for (const id of ids) {
+    const batch = state.batches?.find((b) => b.id === id);
+    if (!batch) throw new HttpError(409, "这份储备已不存在", { stock: { batch: id } });
+    const status = batchStatus(batch, moves.get(id));
+    if (status.remaining < -1e-6)
+      throw new HttpError(409, `「${batch.name}」的储备余量不足`, {
+        stock: {
+          batch: id,
+          name: batch.name,
+          over: -status.remaining,
+          remaining: status.remaining + 0,
+        },
+      });
+  }
+}
+/** Same-transaction guard: the write only lands if no other writer touched these batches. */
+export function stockGuard(ids: string[], versions: Map<string, number>) {
+  return {
+    condition: ids.length
+      ? ids
+          .map(() => "EXISTS(SELECT 1 FROM food_batches WHERE id=? AND version=?)")
+          .join(" AND ")
+      : "1",
+    args: ids.flatMap((id) => [id, versions.get(id) ?? -1]),
+    statements: (guard: string, ...guardArgs: (string | number)[]) =>
+      ids.map((id) =>
+        sql(
+          `UPDATE food_batches SET version=version+1 WHERE id=? AND ${guard}`,
+          id,
+          ...guardArgs,
+        ),
+      ),
+  };
+}
+const takeKeys = (list: { take?: { batch: string } }[]) =>
+  list.flatMap((x) => (x.take ? [JSON.stringify(x.take)] : []));
+/** Batches whose consumption grows or changes between two versions of a list of consumers. */
+export function touchedBatches(
+  before: { take?: { batch: string }; components?: { take?: { batch: string } }[] }[],
+  after: typeof before,
+) {
+  const flat = (xs: typeof before) => [...xs, ...xs.flatMap((x) => x.components ?? [])];
+  const old = new Set(takeKeys(flat(before)));
+  return [
+    ...new Set(
+      flat(after).flatMap((x) =>
+        x.take && !old.has(JSON.stringify(x.take)) ? [x.take.batch] : [],
+      ),
+    ),
+  ];
+}
+
+export async function mutateBatch(owner: string, op: BatchOp) {
+  if (op.type === "correct") return correctRecord(owner, op.before, op.after);
+  const id = (op.type === "put" ? op.after : op.before).id;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const full = await load(owner);
+    const list = full.state.batches ?? [];
+    const current = list.find((b) => b.id === id) ?? null;
+    if (sourceJson(current) !== sourceJson(op.before))
+      return { batch: current, conflict: true };
+    const next = op.type === "put" ? op.after : null;
+    full.state.batches = next
+      ? current
+        ? list.map((b) => (b.id === id ? next : b))
+        : [...list, next]
+      : list.filter((b) => b.id !== id);
+    if (!next && movements(full.state).get(id)?.length)
+      throw new HttpError(409, "这份储备已有取用记录，不能删除");
+    const touched = next
+      ? touchedBatches(
+          [...(current?.components ?? []), ...(current?.events ?? []).filter((e) => "take" in e)],
+          [...next.components, ...next.events.filter((e) => "take" in e)],
+        )
+      : [];
+    checkStock(full.state, touched);
+    const others = touched.filter((b) => b !== id);
+    const guard = stockGuard(others, full.batchVersions);
+    const stamp = new Date().toISOString() + "#" + crypto.randomUUID();
+    const expected = full.batchVersions.get(id) ?? null;
+    const write = next
+      ? sql(
+          `INSERT INTO food_batches(id,data,version,updated_at) SELECT ?,?,COALESCE(?,-1)+1,?
+          WHERE (SELECT revision FROM journal WHERE id='personal')=? AND ${guard.condition}
+          AND ((? IS NULL AND NOT EXISTS(SELECT 1 FROM food_batches WHERE id=?)) OR EXISTS(SELECT 1 FROM food_batches WHERE id=? AND version=?))
+          ON CONFLICT(id) DO UPDATE SET data=excluded.data,version=excluded.version,updated_at=excluded.updated_at WHERE food_batches.version=?`,
+          id,
+          JSON.stringify(next),
+          expected,
+          stamp,
+          full.revision,
+          ...guard.args,
+          expected,
+          id,
+          id,
+          expected,
+          expected,
+        )
+      : sql(
+          `UPDATE food_batches SET updated_at=? WHERE id=? AND version=? AND (SELECT revision FROM journal WHERE id='personal')=?`,
+          stamp,
+          id,
+          expected,
+          full.revision,
+        );
+    const mine = "EXISTS(SELECT 1 FROM food_batches WHERE id=? AND updated_at=?)";
+    const result = await env.DB!.batch([
+      initializeJournal(owner),
+      write,
+      ...guard.statements(mine, id, stamp),
+      bump(mine, id, stamp),
+      ...(next ? [] : [sql(`DELETE FROM food_batches WHERE id=? AND updated_at=?`, id, stamp)]),
+    ]);
+    if (result[1].meta.changes) return { batch: next, conflict: false };
+  }
+  throw retryError();
+}
+/**
+ * Writes a corrected batch with every day and downstream batch it changes, as one transaction.
+ * Every journal write advances the revision, so "revision unchanged" proves no row moved since load.
+ */
+async function correctRecord(owner: string, before: Batch, after: Batch) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const full = await load(owner);
+    const current = full.state.batches?.find((b) => b.id === after.id) ?? null;
+    if (sourceJson(current) !== sourceJson(before)) return { batch: current, conflict: true };
+    const result = correctBatch(full.state, after);
+    if (result.problems.length)
+      throw new HttpError(409, "更正后部分取用超过余量：" + result.problems.join("；"));
+    const next = {
+      ...full.state,
+      days: { ...full.state.days, ...result.days },
+      batches: (full.state.batches ?? []).map((b) => result.batches.find((x) => x.id === b.id) ?? b),
+    };
+    // Lines in this record may draw from other batches; those must still have enough left.
+    checkStock(next, touchedBatches(before.components, after.components));
+    const stamp = new Date().toISOString();
+    const same = "(SELECT revision FROM journal WHERE id='personal' AND owner_id=?)=?";
+    const queries = [
+      ...result.batches.map((b) =>
+        sql(`UPDATE food_batches SET data=?,version=version+1,updated_at=? WHERE id=? AND ${same}`, JSON.stringify(b), stamp, b.id, owner, full.revision),
+      ),
+      ...Object.values(result.days).map((d) =>
+        sql(`UPDATE days SET data=?,version=?,updated_at=? WHERE date=? AND ${same}`, storeDay({ ...d, updatedAt: stamp }).data, full.revision + 1, stamp, d.date, owner, full.revision),
+      ),
+      sql(`UPDATE journal SET revision=revision+1,updated_at=? WHERE id='personal' AND owner_id=? AND revision=?`, stamp, owner, full.revision),
+    ];
+    const out = await env.DB!.batch(queries);
+    if (out.at(-1)!.meta.changes)
+      return {
+        batch: result.batches.find((b) => b.id === after.id) ?? after,
+        conflict: false,
+        days: Object.values(result.days).map((d) => ({ ...d, updatedAt: stamp })),
+        batches: result.batches,
+      };
   }
   throw retryError();
 }

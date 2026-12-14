@@ -8,8 +8,10 @@ import {
   deficitKcal,
   deficitWeek,
   activityGoals,
+  batch,
 } from "./validation";
 import { historicalIntake } from "./energy-plan";
+import { correctBatch } from "./kitchen";
 import { sourceJson } from "./model";
 import type { Day, State } from "./types";
 
@@ -153,6 +155,34 @@ export const settingsSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("meal.delete"), before: meal }),
 ]);
 export type SettingsOp = z.infer<typeof settingsSchema>;
+export const batchOpSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("put"), before: batch.nullable(), after: batch }),
+  z.object({ type: z.literal("delete"), before: batch }),
+  // Corrects a cooking record and everything that drew from it, including locked days.
+  z.object({ type: z.literal("correct"), before: batch, after: batch }),
+]);
+export type BatchOp = z.infer<typeof batchOpSchema>;
+/** Client-side replay of a batch write; the server repeats the same CAS. */
+export function applyBatch(s: Pick<State, "batches" | "days">, op: BatchOp) {
+  const list = s.batches ?? [];
+  const id = (op.type === "delete" ? op.before : op.after).id;
+  const current = list.find((b) => b.id === id) ?? null;
+  if (!equal(current, op.before)) return false;
+  if (op.type === "correct") {
+    const result = correctBatch(s, op.after);
+    if (result.problems.length) return false;
+    s.days = { ...s.days, ...result.days };
+    s.batches = list.map((b) => result.batches.find((x) => x.id === b.id) ?? b);
+    return true;
+  }
+  s.batches =
+    op.type === "delete"
+      ? list.filter((b) => b.id !== id)
+      : current
+        ? list.map((b) => (b.id === id ? op.after : b))
+        : [...list, op.after];
+  return true;
+}
 type Settings = Pick<State, "profile" | "foods" | "meals" | "plans">;
 export function applySettings(s: Settings, op: SettingsOp) {
   const conflicts: { name: string; retry: SettingsOp }[] = [];
@@ -205,7 +235,7 @@ export function applySettings(s: Settings, op: SettingsOp) {
     else if (value !== op.after)
       conflicts.push({ name: "每周安排", retry: { ...op, before: value } });
   } else {
-    const list = op.type.startsWith("food.") ? s.foods : s.meals;
+    const list: { id: string; name: string }[] = op.type.startsWith("food.") ? s.foods : s.meals;
     const after = "after" in op ? op.after : null,
       id = (after ?? op.before)!.id;
     const index = list.findIndex((x) => x.id === id),

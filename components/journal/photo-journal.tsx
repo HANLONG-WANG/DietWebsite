@@ -18,6 +18,8 @@ type Job = {
   meal: Meal;
   images: string[];
   status: "pending" | "done" | "deleting";
+  /** Sent back with new evidence; its entries stay until the new result replaces them. */
+  reprocess?: boolean;
 };
 export function useDayPhotos(
   day: string | null,
@@ -88,7 +90,7 @@ export function MealPhotos({
       <div className="meal-photos" key={job.id}>
         <div className="photo-caption">
           <strong>{label}</strong>
-          {job.status === "pending" && job.note && <p>{job.note}</p>}
+          {job.status === "pending" && !job.reprocess && job.note && <p>{job.note}</p>}
         </div>
         <ImageGroup images={job.images} label={MEALS[job.meal] + "照片"} />
         <span>
@@ -96,7 +98,7 @@ export function MealPhotos({
           {job.status === "done"
             ? "已入账"
             : job.status === "pending"
-              ? "待识别"
+              ? job.reprocess ? "重新识别中" : "待识别"
               : "照片待清理"}
         </span>
         <button
@@ -160,7 +162,7 @@ function SelectedPhoto({
   );
 }
 
-function PhotoPicker({
+export function PhotoPicker({
   readMealTime = false,
   files,
   disabled,
@@ -283,7 +285,7 @@ const staged = new WeakMap<
   File,
   { id: string; files: File[]; set: string; time: number }
 >();
-async function uploadFiles(
+export async function uploadFiles(
   path: string,
   fields: Record<string, string>,
   files: File[],
@@ -533,6 +535,64 @@ export function RideEditor({
         onClick={upload}
       >
         {busy ? "正在上传…" : "保存骑行记录"}
+      </button>
+    </div>
+  );
+}
+
+/** Adds photos, links or text to a recognized food and sends it back for recognition. */
+export function SupplementEditor({
+  jobId,
+  name,
+  onSaved,
+}: {
+  jobId: string;
+  name: string;
+  onSaved: () => void;
+}) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [note, setNote] = useState("");
+  const [preparing, setPreparing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function submit() {
+    setBusy(true);
+    try {
+      await uploadFiles("/api/food-photos", { id: jobId, supplement: jobId, note }, files, setNotice);
+      toast.success("已提交补充资料，识别后会更新原来的记录");
+      onSaved();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "提交失败，请重试");
+    } finally {
+      setBusy(false);
+      setNotice("");
+    }
+  }
+  return (
+    <div className="modal-body photo-editor">
+      <p className="eyebrow">重新识别</p>
+      <h2>为「{name}」补充资料</h2>
+      <p className="quiet">
+        可以追加包装、配料表、营养成分表的照片，或写下链接和说明。AI 会合看原有和新增的全部资料，原地更新这条记录，不会重复入账；你修正过的食材会保留。
+      </p>
+      <PhotoPicker files={files} disabled={busy} preparing={preparing} onPreparing={setPreparing} onChange={setFiles} />
+      <label className="field">
+        <span>补充说明或链接（选填）</span>
+        <textarea
+          rows={3}
+          maxLength={1000}
+          placeholder="例如：官网营养信息 https://… ／ 酱汁只用了一半"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
+      {notice && (
+        <p className="quiet" role="status">
+          {notice}
+        </p>
+      )}
+      <button className="primary" disabled={busy || preparing || (!files.length && !note.trim())} onClick={submit}>
+        {busy ? "正在提交…" : "提交并重新识别"}
       </button>
     </div>
   );

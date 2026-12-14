@@ -24,10 +24,14 @@ import { lockedDayMessage } from "../../../lib/day-lock";
 import {
   completeFood,
   describe,
+  describeWithEntries,
   findJob,
   pendingFood,
+  pendingLibrary,
   type Job,
+  type Supplement,
 } from "../../../lib/food-recognition";
+import { today } from "../../../lib/model";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -40,9 +44,14 @@ export async function GET(request: Request) {
     if (id) {
       const job = await findJob(id, owner);
       const index = params.get("image");
-      if (index === null) return json(describe(job));
+      if (index === null) return json(await describeWithEntries(job));
       const key = /^\d+$/.test(index) && JSON.parse(job.images)[Number(index)];
       return await readImage(key || undefined);
+    }
+    if (params.get("purpose") === "library") {
+      const user = await getChatGPTUser();
+      if (!user) throw new HttpError(401, "请先登录");
+      return json({ jobs: await pendingLibrary(user.userId) });
     }
     const day = params.get("day");
     if (day !== null && !date.safeParse(day).success)
@@ -54,7 +63,7 @@ export async function GET(request: Request) {
       });
     const { results } = await env
       .DB!.prepare(
-        "SELECT * FROM food_photos WHERE day=? AND (? IS NULL OR owner_id=?) ORDER BY created_at",
+        "SELECT * FROM food_photos WHERE day=? AND purpose='journal' AND (? IS NULL OR owner_id=?) ORDER BY created_at",
       )
       .bind(day, owner, owner)
       .all<Job>();
@@ -74,6 +83,7 @@ export async function POST(request: Request) {
     const user = await getChatGPTUser();
     if (!user) throw new HttpError(401, "请先登录再上传照片");
     const form = await request.formData();
+    if (form.has("supplement")) return json(await supplement(form, user.userId));
     const parsed = z
       .object({
         id: z.string().uuid(),
@@ -84,12 +94,18 @@ export async function POST(request: Request) {
         mealGroup: z.string().min(1).max(100).optional(),
         note: z.string().trim().max(1000).optional(),
         grouping: z.enum(["food", "split"]).optional(),
+        purpose: z.enum(["journal", "library"]).optional(),
       })
-      .safeParse(Object.fromEntries(form));
+      .safeParse({
+        ...Object.fromEntries(form),
+        // A library photo belongs to no day or meal; the row still needs both columns.
+        ...(form.get("purpose") === "library" ? { day: today(), meal: "snack" } : {}),
+      });
     const files = form.getAll("photos");
     if (!parsed.success || (!files.length && !form.has("batch")))
       throw new HttpError(400, "请选择日期、餐次，并添加至少一张照片");
     const { id, day, meal } = parsed.data;
+    const library = parsed.data.purpose === "library";
     // Older uploaders omitted both fields for whole-meal photos.
     const grouping = parsed.data.grouping ?? (parsed.data.note === undefined ? "legacy" : "food");
     const current = await readDay(user.userId, day);
@@ -98,7 +114,7 @@ export async function POST(request: Request) {
       .bind(id)
       .first<Job>();
     if (existing) return json(describe(await findJob(id, user.userId)));
-    if (current.day?.complete) throw new HttpError(409, lockedDayMessage(day));
+    if (!library && current.day?.complete) throw new HttpError(409, lockedDayMessage(day));
     const batches = await uploadedBatches(form, user.userId, id, "food-photos");
     const keys = batches.length
       ? imageKeys("food-photos", batches)
@@ -109,8 +125,8 @@ export async function POST(request: Request) {
     // Recheck at insertion because the day may have been locked during upload.
     const insert = env
       .DB!.prepare(
-        `INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note,grouping,meal_time,time_source,meal_group)
-      SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM journal WHERE owner_id=?) AND COALESCE((SELECT json_extract(data,'$.complete') FROM days WHERE date=?),0)=0`,
+        `INSERT OR IGNORE INTO food_photos(id,owner_id,day,meal,images,created_at,note,grouping,meal_time,time_source,meal_group,purpose)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM journal WHERE owner_id=?) AND (?='library' OR COALESCE((SELECT json_extract(data,'$.complete') FROM days WHERE date=?),0)=0)`,
       )
       .bind(
         id,
@@ -124,7 +140,9 @@ export async function POST(request: Request) {
         parsed.data.time ?? localClock(new Date()),
         parsed.data.timeSource ?? "upload",
         parsed.data.mealGroup ?? id,
+        library ? "library" : "journal",
         user.userId,
+        library ? "library" : "journal",
         day,
       );
     const [, inserted] = await env.DB!.batch([
@@ -153,6 +171,43 @@ export async function POST(request: Request) {
   } catch (e) {
     return errorResponse(e);
   }
+}
+
+/**
+ * Adds photos or text to a job and sends it back for recognition. Its entries are updated
+ * in place afterwards; nothing is recorded twice.
+ */
+async function supplement(form: FormData, owner: string) {
+  const id = z.string().uuid().parse(form.get("supplement"));
+  const note = z.string().trim().max(1000).parse(form.get("note") ?? "");
+  const job = await findJob(id, owner);
+  if (job.purpose !== "journal") throw new HttpError(400, "只能为饮食记录补充资料");
+  if ((await readDay(owner, job.day)).day?.complete) throw new HttpError(409, lockedDayMessage(job.day));
+  const files = form.getAll("photos");
+  const batches = await uploadedBatches(form, owner, id, "food-photos");
+  const added = batches.length
+    ? imageKeys("food-photos", batches)
+    : files.length
+      ? await storeImages(`food-photos/${crypto.randomUUID()}`, await jpegBuffers(files))
+      : [];
+  if (!added.length && !note) throw new HttpError(400, "请添加照片、链接或文字说明");
+  const images: string[] = JSON.parse(job.images);
+  const entry: Supplement = { at: new Date().toISOString(), note: note || null, imageStart: images.length, imageCount: added.length };
+  const list: Supplement[] = [...JSON.parse(job.supplements ?? "[]"), entry];
+  const [update] = await env.DB!.batch([
+    env.DB!.prepare(
+      `UPDATE food_photos SET images=?, supplements=?, reprocess=CASE WHEN completed_at IS NULL THEN reprocess ELSE 1 END,
+       completed_at=NULL WHERE id=? AND owner_id=? AND images=? AND deleting=0
+       AND COALESCE((SELECT json_extract(data,'$.complete') FROM days WHERE date=?),0)=0`,
+    ).bind(JSON.stringify([...images, ...added]), JSON.stringify(list), id, owner, job.images, job.day),
+    env.DB!.prepare("UPDATE journal SET revision=revision+1,updated_at=? WHERE id='personal' AND changes()=1").bind(new Date().toISOString()),
+    env.DB!.prepare("DELETE FROM photo_batches WHERE id IN (SELECT value FROM json_each(?)) AND changes()=1").bind(JSON.stringify(batches.map((b) => b.set))),
+  ]);
+  if (!update.meta.changes) {
+    if (!batches.length) await deleteImages(added);
+    throw new HttpError(409, "这组照片刚刚被修改，请刷新后重试");
+  }
+  return describe(await findJob(id, owner));
 }
 
 export async function PUT(request: Request) {
@@ -200,7 +255,9 @@ export async function DELETE(request: Request) {
       return new Response(null, { status: 204 });
     }
 
-    if (!job.deleting) {
+    if (!job.deleting && job.purpose === "library") {
+      await writeAuxiliary(db.prepare("UPDATE food_photos SET deleting=1 WHERE id=?").bind(job.id));
+    } else if (!job.deleting) {
       const belongs = (e: { id: string }) =>
         e.id.startsWith(`photo-${job.id}-`);
       const updated = await mutateDay(user.userId, job.day, (d) => {

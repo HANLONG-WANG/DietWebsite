@@ -7,6 +7,52 @@ export type Nutrients = {
   fat: number | null;
   carbs: number | null;
 };
+export type Extra = import("./nutrients").Extra;
+/** Values for the stated quantity. `incomplete` lists nutrients whose value is only a known subtotal. */
+export type Nutrition = Nutrients & { extra?: Extra; incomplete?: string[] };
+/** 1 `unit` equals `amount` of `of`, e.g. 1 个 = 50 g. */
+export type UnitConversion = { unit: string; amount: number; of: string };
+export type Origin = "自制" | "食堂" | "餐厅" | "便利店" | "超市熟食" | "其他";
+export type AmountSource = "weighed" | "entered" | "package" | "official" | "ai";
+export type NutritionSource = "label" | "library" | "official" | "database" | "ai";
+/** A portion drawn from a pantry batch. `share` is the fraction of the original batch. */
+export type Take = {
+  batch: string;
+  mode: "portion" | "gram" | "whole" | "remain" | "all";
+  value: number;
+  share: number;
+  at: string;
+};
+/** One ingredient line of a dish, entry or batch. Nutrition is stated for `base`. */
+export type Component = {
+  id: string;
+  name: string;
+  foodId?: string;
+  temp?: boolean;
+  quantity: number;
+  unit: string;
+  /** Fraction of the input actually counted (default 1). */
+  used?: number;
+  base: Nutrition & { quantity: number; unit: string };
+  units?: UnitConversion[];
+  amountSource?: AmountSource;
+  nutritionSource?: NutritionSource;
+  take?: Take;
+  note?: string;
+  /** Not visible in the evidence but reasonably inferred (oil, sugar, starch…). */
+  inferred?: boolean;
+  /** Corrected or added by the user; re-recognition keeps it as is. */
+  edited?: boolean;
+  /** Package ingredient list of a composite line, verbatim. */
+  rawMaterials?: string;
+};
+/** How a recognized entry's totals were obtained. Totals from a reliable label stay fixed when lines change. */
+export type Recognition = {
+  method: "label" | "lookup" | "estimate";
+  evidence?: string;
+  /** The user set the entry's own name, amount or nutrition; re-recognition keeps them. */
+  userEdited?: boolean;
+};
 export type Food = Nutrients & {
   id: string;
   name: string;
@@ -14,6 +60,25 @@ export type Food = Nutrients & {
   unit: string;
   basis: string;
   source: string;
+  extra?: Extra;
+  incomplete?: string[];
+  kind?: "ingredient" | "dish";
+  brand?: string;
+  units?: UnitConversion[];
+  origin?: Origin;
+  /** Independent attributes, kept apart from the category. */
+  rawState?: "生" | "熟";
+  prep?: string;
+  cooking?: string;
+  processing?: string;
+  /** Package ingredient list of a composite food (配料表), verbatim. */
+  rawMaterials?: string;
+  note?: string;
+  /** Library entries created from photos keep the job and the evidence used. */
+  sourcePhotos?: string;
+  evidence?: string;
+  /** Reusable recipe for a dish. */
+  recipe?: { components: Component[]; portions: number | null; weight: number | null };
 };
 export type MealTime = {
   time: string;
@@ -32,7 +97,46 @@ export type AnalysisPhoto = {
   createdAt: string;
   completedAt: string | null;
 };
-export type Entry = Food & { meal: Meal; mealTime?: MealTime; mealGroup?: string; templateKey?: string; note?: string };
+export type Entry = Omit<
+  Food,
+  "kind" | "recipe" | "units" | "brand" | "rawState" | "prep" | "cooking" | "processing" | "rawMaterials" | "note" | "sourcePhotos" | "evidence"
+> & {
+  meal: Meal;
+  mealTime?: MealTime;
+  mealGroup?: string;
+  templateKey?: string;
+  note?: string;
+  /** Ingredients of this entry when it was cooked and eaten without storing. */
+  components?: Component[];
+  /** Set when the entry was eaten from a pantry batch. */
+  take?: Take;
+  recognition?: Recognition;
+};
+export type BatchEvent =
+  | { id: string; at: string; kind: "calibrate"; weight: number }
+  | { id: string; at: string; kind: "discard" | "share"; take: Take; note?: string };
+/** One cooked pot (or any food stored for several meals). Nutrition is for the whole batch. */
+export type Batch = Nutrition & {
+  id: string;
+  name: string;
+  date: string;
+  createdAt: string;
+  origin?: Origin;
+  recipeId?: string;
+  components: Component[];
+  portions: number | null;
+  weight: number | null;
+  events: BatchEvent[];
+  note?: string;
+  /** Earlier versions of the cooking record, kept when it is corrected. */
+  revisions?: BatchRevision[];
+};
+export type BatchRevision = {
+  at: string;
+  before: Pick<Batch, "name" | "components" | "portions" | "weight" | "kcal" | "protein" | "fat" | "carbs">;
+  /** Day totals in kcal before and after this correction. */
+  days: { date: string; before: number; after: number }[];
+};
 export type Profile = {
   height: number;
   age: number;
@@ -108,6 +212,7 @@ export type State = {
   days: Record<string, Day>;
   weights: Weight[];
   foods: Food[];
+  batches?: Batch[];
   meals: { id: string; name: string; entries: Entry[] }[];
   reviews: Review[];
   dailyReviews?: DailyReview[];

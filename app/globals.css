@@ -990,6 +990,13 @@ textarea::placeholder {
   border: 0;
   background: transparent;
 }
+.search input:focus {
+  outline: none;
+}
+.search:focus-within {
+  border-color: #b2c99a;
+  box-shadow: 0 0 0 2px #e3ecd6;
+}
 .library-list {
   max-height: 280px;
   overflow-y: auto;
@@ -2169,6 +2176,8 @@ details a {
 
 
 .food-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
+/* The clock's tap area makes the title line taller than its text; keep the detail line close to the name. */
+.food-title-line + small { margin-top: -3px; }
 .food-title-line .food-name { font-size: 14px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
 .food-clock { display: inline-flex; align-items: center; gap: 3px; padding: 4px; min-height: 30px; color: var(--green); font-size: 12px; font-variant-numeric: tabular-nums; }
 .food-clock:hover, .food-clock:focus-visible { background: var(--soft); border-radius: 5px; }

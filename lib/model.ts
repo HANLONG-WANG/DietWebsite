@@ -1,3 +1,4 @@
+import { coverage } from "./ingredient-usage";
 import type {
   State,
   Day,
@@ -19,7 +20,11 @@ export function totals(entries: Entry[]) {
     fat: entries.reduce((n, e) => n + (e.fat ?? 0), 0),
     carbs: entries.reduce((n, e) => n + (e.carbs ?? 0), 0),
     unknown: entries.some(
-      (e) => e.protein === null || e.fat === null || e.carbs === null,
+      (e) =>
+        e.protein === null ||
+        e.fat === null ||
+        e.carbs === null ||
+        e.incomplete?.some((k) => k === "protein" || k === "fat" || k === "carbs"),
     ),
   };
 }
@@ -440,6 +445,16 @@ export async function digestText(value: string) {
     b.toString(16).padStart(2, "0"),
   ).join("");
 }
+/** How much of the week's intake has ingredient detail, and how its amounts were obtained. */
+function itemizedLine(s: State, days: Day[]) {
+  const c = coverage(s, days);
+  if (!c.itemizedKcal || c.itemizedShare === null) return null;
+  const lines = Object.values(c.lineKcalBySource).reduce((a, b) => a + b, 0);
+  const part = (keys: string[]) => Math.round((keys.reduce((n, k) => n + (c.lineKcalBySource[k] ?? 0), 0) / lines) * 100);
+  return `有食材明细的食品占入账热量 ${Math.round(c.itemizedShare * 100)}%（${c.itemizedEntries}/${c.entries} 项）。${
+    lines ? `这部分食材的推算热量中，用量来自本人称重 ${part(["weighed"])}%、本人填写 ${part(["entered", "unknown"])}%、包装或官方资料 ${part(["package", "official"])}%、AI 估算 ${part(["ai"])}%。` : ""
+  }`;
+}
 export async function summary(s: State, week: string): Promise<Review> {
   const w = weekStats(s, week);
   const modes = Object.entries(MODES)
@@ -467,6 +482,7 @@ export async function summary(s: State, week: string): Promise<Review> {
             ? "还没有完整日记录，暂不计算平均摄入和累计缺口。"
             : `完整日平均摄入 ${round(w.avg)} kcal，已知蛋白质平均 ${round(w.protein!)} g${w.unknown ? "（部分营养未知）" : ""}。估计累计缺口 ${round(w.deficit)} kcal。${w.planComparison ? `其中 ${w.planComparison.days} 个可比较日的计划缺口合计 ${round(w.planComparison.planned)} kcal，估计实际缺口 ${round(w.planComparison.actual)} kcal。` : ""}${modes}。`,
       },
+      ...(itemizedLine(s, w.days) ? [{ title: "食材明细", text: itemizedLine(s, w.days)! }] : []),
       {
         title: "骑行负荷",
         text: loadLine(weeklyLoad(s, week)),

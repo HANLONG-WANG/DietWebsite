@@ -1,4 +1,5 @@
 import type { Food, Mode, Meal, State } from "./types";
+import { scaleNutrition } from "./kitchen";
 export const MODES: Record<
   Mode,
   {
@@ -70,13 +71,5 @@ export const defaultState = (): State => ({
   reviews: [],
 });
 export function scaleFood(f: Food, quantity: number): Food {
-  const ratio = quantity / f.quantity;
-  return {
-    ...f,
-    quantity,
-    kcal: f.kcal * ratio,
-    protein: f.protein === null ? null : f.protein * ratio,
-    fat: f.fat === null ? null : f.fat * ratio,
-    carbs: f.carbs === null ? null : f.carbs * ratio,
-  };
+  return { ...f, ...scaleNutrition(f, quantity / f.quantity), quantity };
 }

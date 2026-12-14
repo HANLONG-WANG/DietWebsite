@@ -1,9 +1,11 @@
 import type { Day, State, Weight } from "../types";
 import { makeDay, currentWeight, calibration, today } from "../model";
 import {
+  applyBatch,
   applyDay,
   applySettings,
   equal,
+  type BatchOp,
   type DayOp,
   type SettingsOp,
 } from "../journal-ops";
@@ -11,6 +13,7 @@ import {
 export type Op =
   | { kind: "day"; date: string; op: DayOp }
   | { kind: "settings"; op: SettingsOp }
+  | { kind: "batch"; op: BatchOp }
   | {
       kind: "weight";
       date: string;
@@ -37,6 +40,7 @@ export function replay(state: State, queue: Op[]) {
     days: { ...state.days },
     foods: [...state.foods],
     meals: [...state.meals],
+    batches: [...(state.batches ?? [])],
     profile: { ...state.profile, schedule: [...state.profile.schedule] },
   };
   for (const item of queue) {
@@ -53,6 +57,7 @@ export function replay(state: State, queue: Op[]) {
       )
         s.foods.push(favorite);
     } else if (item.kind === "weight") setWeight(s, item.date, item.after);
+    else if (item.kind === "batch") applyBatch(s, item.op);
     else applySettings(s, item.op);
   }
   return s;

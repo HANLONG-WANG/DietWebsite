@@ -7,8 +7,10 @@ import { type Meal } from "@/lib/types";
 import { MEALS } from "@/lib/data";
 import { totals, round } from "@/lib/model";
 import { mealIcons } from "@/components/journal/display";
+import { EntryComponents } from "@/components/editors/kitchen/components-view";
 import { type JournalProps } from "@/components/journal/journal-props";
 export function MealCard({
+  s,
   d,
   date,
   close,
@@ -22,6 +24,7 @@ export function MealCard({
   deletingPhoto,
 }: Pick<
   JournalProps,
+  | "s"
   | "d"
   | "date"
   | "close"
@@ -122,6 +125,7 @@ export function MealCard({
                     >
                       <X size={15} />
                     </button>
+                    <EntryComponents entry={e} state={s} />
                   </div>
                 ))}
               </div>

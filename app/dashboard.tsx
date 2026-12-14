@@ -21,17 +21,16 @@ import {
   LogOut,
   RefreshCw,
   BookOpen,
+  CookingPot,
 } from "lucide-react";
-import { useDayPhotos } from "@/components/journal/photo-journal";
-import { type Day, type Entry, type Meal } from "@/lib/types";
+import { SupplementEditor, useDayPhotos } from "@/components/journal/photo-journal";
+import { type Day, type Entry, type Meal, type Take } from "@/lib/types";
 import { recordedMealTime } from "@/lib/meal-time";
-import { MEALS } from "@/lib/data";
 import {
   today,
   addDays,
   totals,
   expenditure,
-  round,
   makeDay,
 } from "@/lib/model";
 import { useJournal } from "@/lib/client/journal-store";
@@ -40,11 +39,14 @@ import { dayChanges } from "@/lib/client/journal-queue";
 import { Toaster, toast } from "sonner";
 import { Button, Modal, download } from "@/components/ui-kit/primitives";
 import { FoodEditor } from "@/components/editors/food-editor";
+import type { KitchenActions } from "@/components/editors/kitchen/types";
+import { EntryDetail } from "@/components/editors/entry-detail";
 import { WeightEditor } from "@/components/editors/weight-editor";
 import { Progress } from "@/components/pages/progress";
 import { DailyReports } from "@/components/pages/daily-reports";
 import { Reviews } from "@/components/pages/weekly-reviews";
 import { SettingsPanel } from "@/components/pages/settings";
+import { FoodLibrary } from "@/components/pages/food-library";
 import { fmt } from "@/components/journal/display";
 import { JournalPage } from "@/components/journal/journal-page";
 const nav = [
@@ -57,6 +59,7 @@ const nav = [
   },
   { id: "daily", label: "日报", en: "Daily reflection", icon: BookOpen },
   { id: "reviews", label: "周报", en: "Weekly reflection", icon: NotebookPen },
+  { id: "library", label: "食品库", en: "Food library", icon: CookingPot },
 ];
 export default function Dashboard({ userId }: { userId: string }) {
   return (
@@ -67,7 +70,7 @@ export default function Dashboard({ userId }: { userId: string }) {
 }
 function JournalShell({ userId }: { userId: string }) {
   const { confirm } = useDialogs();
-  const { store, state, status, count, error, pendingDays } =
+  const { store, state, status, count, error, pendingDays, rejected } =
     useJournal(userId);
   const [page, setPage] = useState("journal"),
     [date, setDate] = useState(today()),
@@ -199,60 +202,74 @@ function JournalShell({ userId }: { userId: string }) {
         }),
       );
   }
-  function foodModal(meal: Meal, entry?: Entry) {
+  function foodModal(
+    meal: Meal,
+    entry?: Entry,
+    options: { date?: string; take?: Take; onDone?: () => void } = {},
+  ) {
+    const day = options.date ?? date;
     if (d.complete && entry) {
-      setModal(
-        <div className="modal-body">
-          <p className="quiet">{MEALS[meal]} · 已记全</p>
-          <h2>{entry.name}</h2>
-          <p>
-            {entry.quantity} {entry.unit} · {round(entry.kcal)} kcal
-          </p>
-          <p>
-            {[
-              ["蛋白质", entry.protein],
-              ["脂肪", entry.fat],
-              ["碳水", entry.carbs],
-            ]
-              .map(
-                ([label, value]) =>
-                  `${label} ${value == null ? "未知" : `${value} g`}`,
-              )
-              .join(" · ")}
-          </p>
-          <p>{entry.basis}</p>
-          <p className="quiet">{entry.source}</p>
-          {entry.note && <p>{entry.note}</p>}
-        </div>,
-      );
+      setModal(<EntryDetail entry={entry} state={s} />);
       return;
     }
+    let replaced = false;
+    const actions: KitchenActions = {
+      record: (draft, favorite) => {
+        // The first record replaces the entry being edited; any further one is a new entry.
+        const editing = entry && !replaced;
+        replaced = true;
+        const keep = editing
+          ? {
+              ...(entry.note ? { note: entry.note } : {}),
+              ...(entry.mealGroup ? { mealGroup: entry.mealGroup } : {}),
+              ...(entry.templateKey ? { templateKey: entry.templateKey } : {}),
+            }
+          : {};
+        const after: Entry = {
+          ...draft,
+          ...keep,
+          mealTime: editing ? entry.mealTime : recordedMealTime(),
+          meal,
+          id: editing ? entry.id : crypto.randomUUID(),
+        };
+        store.enqueue({
+          kind: "day",
+          date: day,
+          op: editing
+            ? { update: [{ before: entry, after }], addFavorite: favorite }
+            : { add: [after], addFavorite: favorite },
+        });
+      },
+      putBatch: (before, after) =>
+        store.enqueue({ kind: "batch", op: { type: "put", before, after } }),
+      putFood: (before, after) => change({ type: "food.put", before, after }),
+      done: (message) => {
+        close();
+        options.onDone?.();
+        if (message) toast.success(message);
+      },
+    };
     setModal(
       <FoodEditor
-        foods={s.foods}
+        state={s}
+        date={day}
         meal={meal}
         entry={entry}
-        onClose={close}
-        onSave={(food, favorite) => {
-          const after = {
-            ...entry,
-            ...food,
-            mealTime: entry ? entry.mealTime : recordedMealTime(),
-            meal,
-            id: entry?.id ?? crypto.randomUUID(),
-          };
-          const addFavorite = favorite
-            ? { ...food, id: crypto.randomUUID() }
-            : undefined;
-          store.enqueue({
-            kind: "day",
-            date,
-            op: entry
-              ? { update: [{ before: entry, after }], addFavorite }
-              : { add: [after], addFavorite },
-          });
-          close();
-        }}
+        initialTake={options.take}
+        actions={actions}
+        onSupplement={(jobId) =>
+          setModal(
+            <SupplementEditor
+              jobId={jobId}
+              name={entry?.name ?? ""}
+              onSaved={() => {
+                close();
+                photos.reload();
+                void store.refreshDay(day, true);
+              }}
+            />,
+          )
+        }
       />,
     );
   }
@@ -355,7 +372,7 @@ function JournalShell({ userId }: { userId: string }) {
             onClick={() => navigate("settings")}
           >
             <Settings size={19} />
-            设置与食物库
+            设置
           </button>
           <div className="private">
             <ShieldCheck size={15} />
@@ -473,6 +490,26 @@ function JournalShell({ userId }: { userId: string }) {
               onGenerated={loadData}
             />
           )}
+          {page === "library" && (
+            <FoodLibrary
+              state={s}
+              change={change}
+              batchOp={(op) => store.enqueue({ kind: "batch", op })}
+              rejected={rejected}
+              dismissRejected={store.dismissRejected}
+              reload={loadData}
+              resolveRejected={(r) => {
+                // Re-enter the take on its original day and meal, starting from what was typed.
+                setPage("journal");
+                setDate(r.date);
+                foodModal(r.entry.meal, undefined, {
+                  date: r.date,
+                  take: r.entry.take,
+                  onDone: () => store.dismissRejected(r.id),
+                });
+              }}
+            />
+          )}
           {page === "settings" && (
             <SettingsPanel
               state={s}
@@ -489,24 +526,7 @@ function JournalShell({ userId }: { userId: string }) {
               }}
               onSetting={change}
               onImport={(incoming) => store.import(incoming)}
-              onEditFood={(food) =>
-                setModal(
-                  <FoodEditor
-                    foods={[]}
-                    meal="snack"
-                    entry={{ ...food, meal: "snack" }}
-                    onClose={close}
-                    onSave={(updated) => {
-                      change({
-                        type: "food.put",
-                        before: food,
-                        after: { ...updated, id: food.id },
-                      });
-                      close();
-                    }}
-                  />,
-                )
-              }
+              onOpenLibrary={() => navigate("library")}
             />
           )}
           <footer className="footer">

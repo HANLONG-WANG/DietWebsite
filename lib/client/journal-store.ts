@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { prepareOfflineShell } from "./offline-shell";
 import { Outbox } from "./outbox";
 import { replay, setWeight, type Op, type Pending } from "./journal-queue";
-import type { AnalysisSnapshot, State, Day, DailyReview, Weight } from "../types";
+import type { AnalysisSnapshot, Batch, State, Day, DailyReview, Entry, Weight } from "../types";
 import type { Conflict, SettingsOp } from "../journal-ops";
 
 type Full = { state: State; pendingDays: string[] };
@@ -12,13 +12,21 @@ type Result = {
   day?: Day;
   settings?: Pick<State, "foods" | "meals" | "profile" | "plans">;
   weight?: Weight | null;
+  batch?: Batch | null;
+  batches?: Batch[];
+  days?: Day[];
+  conflict?: boolean;
+  stock?: { batch: string; name?: string };
   conflicts?: (Conflict | { name: string; retry: SettingsOp })[];
   locked?: boolean;
   error?: string;
 };
+/** A pantry take the server refused (stock ran out on another device); kept for the user to resolve. */
+export type RejectedTake = { id: string; date: string; entry: Entry; error: string; at: string };
 type Snapshot = {
   state: State | null;
   pendingDays: string[];
+  rejected: RejectedTake[];
   count: number;
   status: string;
   error: string;
@@ -26,6 +34,7 @@ type Snapshot = {
 const initial: Snapshot = {
   state: null,
   pendingDays: [],
+  rejected: [],
   count: 0,
   status: "loading",
   error: "",
@@ -45,6 +54,8 @@ function requestFor(item: Op) {
     return ["/api/days?day=" + item.date, "PATCH", item.op] as const;
   if (item.kind === "settings")
     return ["/api/settings", "PATCH", item.op] as const;
+  if (item.kind === "batch")
+    return ["/api/batches", "PATCH", item.op] as const;
   return [
     "/api/weights?day=" + item.date,
     item.after ? "PUT" : "DELETE",
@@ -70,11 +81,27 @@ class JournalStore {
   };
   get = () => this.snapshot;
   private queue = () => this.outbox.read();
+  private rejectedKey = () => "daily-balance-rejected-takes:" + this.user;
+  private readRejected(): RejectedTake[] {
+    try {
+      return JSON.parse(localStorage.getItem(this.rejectedKey()) ?? "[]");
+    } catch {
+      return [];
+    }
+  }
+  private writeRejected(list: RejectedTake[]) {
+    localStorage.setItem(this.rejectedKey(), JSON.stringify(list));
+  }
+  dismissRejected = (id: string) => {
+    this.writeRejected(this.readRejected().filter((r) => r.id !== id));
+    this.emit();
+  };
   private emit(error = "") {
     const q = this.queue();
     this.snapshot = {
       state: this.confirmed ? replay({ ...this.confirmed.state, pendingFoodDays: this.confirmed.pendingDays }, q) : null,
       pendingDays: this.confirmed?.pendingDays ?? [],
+      rejected: this.readRejected(),
       count: q.length,
       status: !this.confirmed
         ? error
@@ -210,6 +237,20 @@ class JournalStore {
       Object.assign(s, result.settings);
     if (item.kind === "weight" && "weight" in result)
       setWeight(s, item.date, result.weight ?? null);
+    if (item.kind === "batch" && result.days) {
+      // A correction returns every day and batch it rewrote.
+      for (const d of result.days) s.days[d.date] = d;
+      s.batches = (s.batches ?? []).map((b) => result.batches?.find((x) => x.id === b.id) ?? b);
+    } else if (item.kind === "batch" && "batch" in result) {
+      const id = (item.op.type === "delete" ? item.op.before : item.op.after).id;
+      const list = s.batches ?? [],
+        next = result.batch;
+      s.batches = !next
+        ? list.filter((b) => b.id !== id)
+        : list.some((b) => b.id === id)
+          ? list.map((b) => (b.id === id ? next : b))
+          : [...list, next];
+    }
     this.version++;
     void this.cache("write", this.confirmed);
   }
@@ -277,7 +318,21 @@ class JournalStore {
             continue;
           }
           this.accept(item, result);
-          if (result.locked) {
+          if (result.stock) {
+            // Nothing was deducted or recorded. Keep the input until the user resolves it.
+            const added = current.kind === "day" && "add" in current.op ? current.op.add : current.kind === "day" && "update" in current.op ? current.op.update.map((u) => u.after) : [];
+            this.writeRejected([
+              ...this.readRejected(),
+              ...added.map((entry) => ({ id: crypto.randomUUID(), date: (current as { date: string }).date, entry, error: result.error ?? "储备余量不足", at: new Date().toISOString() })),
+            ]);
+            toast.error(result.error ?? "储备余量不足", {
+              description: "这条取用没有入账，已保留在「食品库 › 储备」中等待处理。",
+              duration: Infinity,
+            });
+            void this.load();
+          } else if (item.kind === "batch" && result.conflict) {
+            toast("储备已在其他设备修改，已采用服务器版本", { duration: 8000 });
+          } else if (result.locked) {
             toast.error(result.error, {
               description: content,
               duration: Infinity,

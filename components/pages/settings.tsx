@@ -3,10 +3,10 @@ import { useDialogs, undoToast } from "@/components/ui-kit/dialogs";
 import { toast } from "sonner";
 import type { SettingsOp } from "@/lib/journal-ops";
 import { useRef, useState } from "react";
-import { X, Trash2, Download, Upload, ShieldCheck, LogOut, FileArchive } from "lucide-react";
-import type { AnalysisSnapshot, State, Food, Mode } from "@/lib/types";
+import { X, Download, Upload, ShieldCheck, LogOut, FileArchive } from "lucide-react";
+import type { AnalysisSnapshot, State, Mode } from "@/lib/types";
 import { MODES } from "@/lib/data";
-import { today, round } from "@/lib/model";
+import { today } from "@/lib/model";
 import { PlanSettings } from "@/components/editors/deficit-plan";
 import { backupSchema } from "@/lib/validation";
 import { Button, Field, download } from "@/components/ui-kit/primitives";
@@ -42,7 +42,7 @@ function AnalysisExport({ getAnalysis }: { getAnalysis: () => Promise<AnalysisSn
     <section className="card">
       <h2>导出分析数据</h2>
       <p>
-        将全部称重、饮食明细、骑行原文与训练指标、每日收支和历史报告打包。下载后可交给 AI 分析，建议先读包内的 README.md。
+        将全部称重、饮食明细、食材与储备、骑行原文与训练指标、每日收支和历史报告打包。下载后可交给 AI 分析，建议先读包内的 README.md。
       </p>
       <p>包含个人资料、备注和路线信息，请仅与信任的对象分享。</p>
       <label className="checkbox">
@@ -71,14 +71,14 @@ export function SettingsPanel({
   onExport,
   onSetting,
   onImport,
-  onEditFood,
+  onOpenLibrary,
 }: {
   state: State;
   getAnalysis: () => Promise<AnalysisSnapshot>;
   onExport: () => Promise<void>;
   onSetting: (op: SettingsOp) => void;
   onImport: (s: State) => Promise<void>;
-  onEditFood: (f: Food) => void;
+  onOpenLibrary: () => void;
 }) {
   const { confirm } = useDialogs();
   type ProfileField = Exclude<keyof State["profile"], "schedule">;
@@ -267,39 +267,12 @@ export function SettingsPanel({
       </div>
       <section className="card">
         <div className="section-heading">
-          <h2>我的常用食品</h2>
-          <span className="quiet">更新食品不会改变过去的饮食记录</span>
+          <h2>食品库与常用餐</h2>
+          <button className="text-button" onClick={onOpenLibrary}>
+            打开食品库（{s.foods.length}）
+          </button>
         </div>
-        {!s.foods.length ? (
-          <p className="quiet">
-            添加食物时勾选「另存为常用食品」，下次可以直接选择。
-          </p>
-        ) : (
-          <div className="settings-foods">
-            {s.foods.map((f) => (
-              <div key={f.id}>
-                <button className="text-button" onClick={() => onEditFood(f)}>
-                  {f.name}{" "}
-                  <small>
-                    {f.quantity} {f.unit} · {round(f.kcal)} kcal
-                  </small>
-                </button>
-                <button
-                  className="icon-button"
-                  aria-label={`删除常用食品 ${f.name}`}
-                  onClick={() => {
-                    onSetting({ type: "food.delete", before: f });
-                    undoToast("已移除常用食品", () =>
-                      onSetting({ type: "food.put", before: null, after: f }),
-                    );
-                  }}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        <p className="quiet">食材、食物、食谱和标准食材在「食品库」页面管理。更新食品不会改变过去的饮食记录。</p>
         {s.meals.length > 0 && (
           <>
             <h3 className="saved-meals-heading">常用餐组合</h3>

@@ -1,0 +1,270 @@
+"use client";
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Camera, Plus, Search, Trash2 } from "lucide-react";
+import type { Food, State } from "@/lib/types";
+import type { BatchOp, SettingsOp } from "@/lib/journal-ops";
+import type { RejectedTake } from "@/lib/client/journal-store";
+import { PantryManager } from "./pantry-manager";
+import { LibraryEvidence, LibraryPhotoEditor, PendingLibraryJobs, useLibraryJobs } from "./library-photos";
+import { today } from "@/lib/model";
+import { r1 } from "@/lib/kitchen";
+import { Modal } from "@/components/ui-kit/primitives";
+import { undoToast } from "@/components/ui-kit/dialogs";
+import { LibraryFoodForm } from "@/components/editors/library-food-form";
+import { CookPanel } from "@/components/editors/kitchen/cook-panel";
+import type { KitchenActions } from "@/components/editors/kitchen/types";
+import "@/components/editors/kitchen/kitchen.css";
+
+type Filter = "all" | "ingredient" | "dish" | "recipe";
+const FILTERS: [Filter, string][] = [
+  ["all", "全部"],
+  ["ingredient", "食材"],
+  ["dish", "食物"],
+  ["recipe", "食谱"],
+];
+
+export function FoodLibrary({
+  state,
+  change,
+  batchOp,
+  rejected,
+  dismissRejected,
+  resolveRejected,
+  reload,
+}: {
+  reload: () => void;
+  state: State;
+  change: (op: SettingsOp) => void;
+  batchOp: (op: BatchOp) => void;
+  rejected: RejectedTake[];
+  dismissRejected: (id: string) => void;
+  resolveRejected: (r: RejectedTake) => void;
+}) {
+  const [tab, setTab] = useState<"foods" | "pantry">(rejected.length ? "pantry" : "foods");
+  const library = useLibraryJobs(reload);
+  const [modal, setModal] = useState<{ title: string; body: (close: () => void) => ReactNode } | null>(null);
+  const close = () => setModal(null);
+
+  function editFood(food?: Food, kind: "ingredient" | "dish" = "ingredient") {
+    setModal({
+      title: food ? "编辑" : kind === "ingredient" ? "新建食材" : "新建食物",
+      body: (done) => (
+        <LibraryFoodForm
+          // Re-read the live version so edits made elsewhere are the CAS base.
+          food={food}
+          kind={kind}
+          onEditRecipe={food?.recipe ? () => editRecipe(food) : undefined}
+          evidence={food && (food.sourcePhotos || food.evidence) ? <LibraryEvidence jobId={food.sourcePhotos} evidence={food.evidence} /> : undefined}
+          onSave={(after) => {
+            change({ type: "food.put", before: food ?? null, after });
+            toast.success(food ? "已保存" : `已加入食品库「${after.name}」`);
+            done();
+          }}
+        />
+      ),
+    });
+  }
+  function editRecipe(food?: Food) {
+    const recipe: Food = food ?? {
+      id: crypto.randomUUID(),
+      name: "",
+      quantity: 1,
+      unit: "份",
+      basis: "按食谱 · 每份",
+      source: "自制计算",
+      kcal: 0,
+      protein: null,
+      fat: null,
+      carbs: null,
+      kind: "dish",
+      origin: "自制",
+      recipe: { components: [], portions: 1, weight: null },
+    };
+    const actions: KitchenActions = {
+      record: () => {},
+      putBatch: () => {},
+      putFood: (before, after) => change({ type: "food.put", before, after }),
+      done: (message) => {
+        close();
+        if (message) toast.success(message);
+      },
+    };
+    setModal({
+      title: food ? "编辑食谱" : "新建食谱",
+      body: () => (
+        <CookPanel state={state} date={today()} meal="lunch" editRecipe={recipe} actions={actions} />
+      ),
+    });
+  }
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">FOOD LIBRARY</p>
+          <h1>食品库</h1>
+          <p>保存想要反复使用的食材、食物和食谱，管理做好后分次食用的储备。修改食品库不会改变过去的饮食记录和已制作的储备。</p>
+        </div>
+      </div>
+      <div className="tabs k-page-tabs">
+        <button className={tab === "foods" ? "selected" : ""} onClick={() => setTab("foods")}>
+          食品 · {state.foods.length}
+        </button>
+        <button className={tab === "pantry" ? "selected" : ""} onClick={() => setTab("pantry")}>
+          储备{rejected.length ? ` · ${rejected.length} 项待处理` : ""}
+        </button>
+      </div>
+      {tab === "foods" ? (
+        <FoodList
+          state={state}
+          change={change}
+          onEdit={editFood}
+          onRecipe={editRecipe}
+          onPhoto={() =>
+            setModal({
+              title: "拍照建档",
+              body: (done) => (
+                <LibraryPhotoEditor
+                  onSaved={() => {
+                    done();
+                    void library.reload();
+                  }}
+                />
+              ),
+            })
+          }
+          pending={<PendingLibraryJobs jobs={library.jobs} reload={() => void library.reload()} />}
+        />
+      ) : (
+        <PantryManager
+          state={state}
+          batchOp={batchOp}
+          change={change}
+          rejected={rejected}
+          dismissRejected={dismissRejected}
+          resolveRejected={resolveRejected}
+          open={(title, body) => setModal({ title, body })}
+        />
+      )}
+      {modal && (
+        <Modal title={modal.title} onClose={close}>
+          <div className="modal-body food-editor">
+            <h2>{modal.title}</h2>
+            {modal.body(close)}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function FoodList({
+  state,
+  change,
+  onEdit,
+  onRecipe,
+  onPhoto,
+  pending,
+}: {
+  state: State;
+  change: (op: SettingsOp) => void;
+  onEdit: (food?: Food, kind?: "ingredient" | "dish") => void;
+  onRecipe: (food?: Food) => void;
+  onPhoto: () => void;
+  pending: ReactNode;
+}) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const kindOf = (f: Food): Filter => (f.recipe ? "recipe" : f.kind === "dish" ? "dish" : "ingredient");
+  const q = query.trim().toLowerCase();
+  const list = state.foods
+    .filter((f) => filter === "all" || kindOf(f) === filter)
+    .filter((f) => !q || f.name.toLowerCase().includes(q) || f.brand?.toLowerCase().includes(q))
+    .slice()
+    .reverse();
+  const count = (k: Filter) => (k === "all" ? state.foods.length : state.foods.filter((f) => kindOf(f) === k).length);
+  return (
+    <section className="card k-lib">
+      <div className="k-lib-tools">
+        <div className="search">
+          <Search size={16} />
+          <input placeholder="搜索名称或品牌" aria-label="搜索食品库" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        <div className="k-chips">
+          {FILTERS.map(([k, label]) => (
+            <button key={k} type="button" className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>
+              {label} {count(k)}
+            </button>
+          ))}
+        </div>
+        <div className="k-lib-new">
+          <button className="button" onClick={() => onEdit(undefined, "ingredient")}>
+            <Plus size={15} /> 新建食材
+          </button>
+          <button className="button" onClick={() => onEdit(undefined, "dish")}>
+            <Plus size={15} /> 新建食物
+          </button>
+          <button className="button" onClick={() => onRecipe()}>
+            <Plus size={15} /> 新建食谱
+          </button>
+          <button className="button" onClick={onPhoto}>
+            <Camera size={15} /> 拍照建档
+          </button>
+        </div>
+      </div>
+      {pending}
+      {!list.length && (
+        <p className="k-empty">
+          {state.foods.length ? "没有符合条件的食品。" : "食品库还是空的。可以在这里新建，或在记录饮食时勾选「另存为常用食品」。"}
+        </p>
+      )}
+      <div className="k-lib-list">
+        {list.map((f) => {
+          const kind = kindOf(f);
+          return (
+            <div className="k-lib-row" key={f.id}>
+              <button type="button" className="k-lib-main" onClick={() => onEdit(f)}>
+                <span className="k-lib-name">
+                  {f.name}
+                  {f.brand && <small> · {f.brand}</small>}
+                </span>
+                <span className="k-lib-tags">
+                  <span className="k-tag soft">{{ ingredient: "食材", dish: "食物", recipe: "食谱", all: "" }[kind]}</span>
+                  {f.rawState && <span className="k-tag plain">{f.rawState}</span>}
+                  {f.rawMaterials && <span className="k-tag plain">有配料表</span>}
+                  {!!f.units?.length && <span className="k-tag plain">{f.units.length} 种单位</span>}
+                </span>
+                <small className="k-lib-basis">
+                  <span>
+                    每 {f.quantity} {f.unit} · <b>{Math.round(f.kcal)}</b> kcal
+                  </span>
+                  <span>
+                    蛋白质 {f.protein === null ? "—" : r1(f.protein)} · 脂肪 {f.fat === null ? "—" : r1(f.fat)} · 碳水{" "}
+                    {f.carbs === null ? "—" : r1(f.carbs)}
+                  </span>
+                </small>
+              </button>
+              {f.recipe && (
+                <button type="button" className="k-link green" onClick={() => onRecipe(f)}>
+                  编辑食谱
+                </button>
+              )}
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`删除 ${f.name}`}
+                onClick={() => {
+                  change({ type: "food.delete", before: f });
+                  undoToast(`已从食品库移除「${f.name}」`, () => change({ type: "food.put", before: null, after: f }));
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

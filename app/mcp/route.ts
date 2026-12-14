@@ -1,10 +1,13 @@
 import { Buffer } from "node:buffer";
 import { z } from "zod";
-import { completeFood, describe, findJob, pendingFood } from "../../lib/food-recognition";
+import { completeFood, completeLibrary, describe, describeWithEntries, findJob, pendingFood } from "../../lib/food-recognition";
+import { libraryForAgent } from "../../lib/library-context";
+import { load } from "../../lib/storage";
+import { EXTRA_KEYS } from "../../lib/nutrients";
 import { taskProtocol } from "../../lib/task-protocol";
 import { dailyReports, weeklyReports, saveDailyReport, saveWeeklyReport } from "../../lib/review-service";
 import { listRides, getRide, describe as describeRide, rideImage, completeRide } from "../../lib/ride-recognition";
-import { dailyReviewRequest, date, photoResult, rideResult } from "../../lib/validation";
+import { dailyReviewRequest, date, libraryResult, photoResult, rideResult } from "../../lib/validation";
 import { readImage } from "../../lib/uploaded-images";
 import { CallbackError, changeSubscription, eventDefinition } from "../../lib/recognition-events";
 import { HttpError, sameOrigin } from "../../lib/storage";
@@ -33,6 +36,21 @@ const reviewFields = {
   }) },
 };
 const weeklyInput = dailyReviewRequest.omit({ day: true }).extend({ week: date });
+const extraSchema = { type: "object", properties: Object.fromEntries(EXTRA_KEYS.map((k) => [k, number])), additionalProperties: false,
+  description: "标签或资料中读到的其他营养素，单位见食品库说明：糖质、糖类、膳食纤维、各脂肪酸、食盐相当量为 g；钠、钾、钙、铁、镁、锌、维生素 B1/B2/B6/C/E、烟酸、胆固醇、咖啡因为 mg；维生素 A/B12/D/K、叶酸为 µg。未读到的项省略，不要填 0。" };
+const originSchema = { enum: ["自制", "食堂", "餐厅", "便利店", "超市熟食", "其他"] };
+const baseSchema = object({ quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number, protein: nutrient, fat: nutrient, carbs: nutrient, extra: extraSchema }, ["quantity", "unit", "kcal", "protein", "fat", "carbs"]);
+const componentSchema = object({
+  name: { ...string, description: "真实食材或有依据的复合食品名，如照烧酱。不得使用未明确组成、未知食材、热量补差等占位名。" },
+  quantity: { type: "number", exclusiveMinimum: 0 }, unit: string,
+  base: { ...baseSchema, description: "这项食材采用的单位营养：每 base.quantity base.unit 的值。用量与 base 单位需可换算（同单位最稳妥）。" },
+  foodId: { ...string, description: "来自 list_food_library 的匹配条目 id。营养与库内不同仍可关联，站点会标为临时。" },
+  amountSource: { enum: ["weighed", "entered", "package", "official", "ai"], description: "用量来源，默认 ai（AI 估算）。" },
+  nutritionSource: { enum: ["label", "library", "official", "database", "ai"], description: "单位营养来源，默认 ai。" },
+  inferred: { type: "boolean", description: "照片中看不到、按配料表或烹饪方式推测的成分（油、糖、淀粉等）。" },
+  rawMaterials: { ...string, description: "复合食品的包装配料表原文。" },
+  note: { ...string, maxLength: 500, description: "这一项的判断依据，如实物照片、配料表顺序、同类配方。" },
+}, ["name", "quantity", "unit", "base"]);
 const tools = [
   { name: "get_task_protocol", description: "读取本次定时任务的完整执行协议。daily 为食品、骑行和日报，weekly 为每周复盘。", inputSchema: object({ task: { type: "string", enum: ["daily", "weekly"] } }) },
   { name: "list_rides", description: "省略 day 列出所有待识别骑行。指定 day 列出该日全部骑行。", inputSchema: object({ day: dayField }, []) },
@@ -48,19 +66,36 @@ const tools = [
   { name: "save_daily_review", description: "按已读来源指纹保存中文日报。重试沿用原 id。", inputSchema: object({ day: dayField, ...reviewFields }) },
   { name: "get_weekly_review", description: "读取该周和前一周的对照资料、体重趋势、来源指纹及该周历史报告。week 使用周一日期。", inputSchema: object({ week: dayField }) },
   { name: "save_weekly_review", description: "保存指定周一开始的一周 AI 周报，重试沿用原 id。", inputSchema: object({ week: dayField, ...reviewFields }) },
-  { name: "list_pending_food", description: "分页读取本人所有日期的待识别食品，用 next 作为 after 继续，直到 next 为空。", inputSchema: object({ after: uuid }, []) },
-  { name: "get_food_photo_job", description: "读取任务状态、原日期、餐次、备注、分组及照片数量。", inputSchema: object({ id: uuid }) },
+  { name: "list_pending_food", description: "分页读取本人所有日期的待识别食品，用 next 作为 after 继续，直到 next 为空。purpose=library 为食品库建档任务；reprocess=true 为补充资料后的重新识别。", inputSchema: object({ after: uuid }, []) },
+  { name: "get_food_photo_job", description: "读取任务状态、原日期、餐次、备注、分组、用途、补充资料及照片数量。重新识别任务还返回 existing（原有记录及用户已修正的食材）。", inputSchema: object({ id: uuid }) },
+  { name: "list_food_library", description: "读取本人食品库：条目 id、营养基准、营养值、其他营养素、换算单位和配料表。识别前读一次，用于关联食材和比对营养。", inputSchema: object({}) },
+  { name: "complete_library_recognition", description: "按建档任务编号把包装或料理资料存入食品库，不产生摄入、不占日期餐次。按包装标注的基准填写营养（如每 15 ml、每 1 袋）。", inputSchema: object({
+    id: uuid, food: object({
+      kind: { enum: ["ingredient", "dish"], description: "ingredient 为可作配料的食材或调味品，dish 为成品或料理。" },
+      name: string, brand: string, quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number,
+      protein: nutrient, fat: nutrient, carbs: nutrient, extra: extraSchema,
+      units: { type: "array", maxItems: 20, items: object({ unit: string, amount: { type: "number", exclusiveMinimum: 0 }, of: string }), description: "有依据的换算，如 1 袋 = 30 g、1 个 = 58 g。质量与体积之间仅在有该食品依据时填写。" },
+      rawMaterials: { ...string, description: "配料表原文。" }, rawState: { enum: ["生", "熟"] }, processing: { enum: ["未加工", "轻加工", "加工食品", "超加工食品"] },
+      origin: originSchema, source: { ...string, description: "数据来源，如包装背面营养成分表、厂商官网。" },
+      basis: { ...string, description: "仅在基准需要说明时填写，如可食部、沥干后。" },
+      evidence: { ...string, maxLength: 2000, description: "依据与不确定之处，资料链接写在这里。" },
+    }, ["kind", "name", "quantity", "unit", "kcal", "protein", "fat", "carbs", "source"]),
+  }) },
   { name: "read_food_image", description: "读取一张原始食品照片，index 从 0 开始。识别前查看同组所有照片。", inputSchema: object({ id: uuid, index: { type: "integer", minimum: 0 } }) },
   { name: "complete_food_recognition", description: "按原编号入账。food 组只提交一项；split 和 legacy 组合看所有照片，按实际食物分别提交，同一食物的不同角度只计一次。按实际食用量合计热量与营养，优先采用标签并注明来源，未知营养素填 null。", inputSchema: object({
     id: uuid, items: { type: "array", minItems: 1, maxItems: 50, items: object({
       name: string, quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number,
       protein: nutrient, fat: nutrient, carbs: nutrient, method: { enum: ["label", "lookup", "estimate"] },
       basis: { type: "string", maxLength: 200, description: "仅写备注以外影响热量的假设；常规标准份可省略。" }, source: { type: "string", maxLength: 200 }, note: { type: "string", maxLength: 1000, description: "单项自动保留上传备注；拆成多项时，将用户原话分配给对应食品，每句话只保留一次。" },
+      extra: extraSchema, origin: originSchema,
+      evidence: { type: "string", maxLength: 2000, description: "整份营养与食材推算的依据、参考资料链接、明显偏差的可能原因和不确定之处。" },
+      components: { type: "array", maxItems: 60, items: componentSchema, description: "这份食品实际吃下的食材明细，用量对应本次食用量。" },
+      replaces: { type: "string", description: "重新识别时填写 existing 中对应记录的 id，原地更新。" },
     }, ["name","quantity","unit","kcal","protein","fat","carbs","method","source"]) },
   }) },
 ];
 
-function metadata(job: ReturnType<typeof describe>) {
+function metadata(job: ReturnType<typeof describe> & { existing?: unknown }) {
   const { images, ...info } = job;
   return { ...info, imageCount: images.length };
 }
@@ -102,9 +137,11 @@ async function callTool(owner: string, name: string, args: Record<string, unknow
     return textResult({ jobs: jobs.map(metadata), next });
   }
   if (name === "complete_food_recognition") return textResult(metadata(await completeFood(owner, photoResult.parse(args))));
+  if (name === "complete_library_recognition") return textResult(metadata(await completeLibrary(owner, libraryResult.parse(args))));
+  if (name === "list_food_library") return textResult({ foods: libraryForAgent((await load(owner)).state.foods) });
   if (name !== "get_food_photo_job" && name !== "read_food_image") throw new HttpError(400, "未知工具");
   const job = await findJob(z.string().uuid().parse(args.id), owner);
-  if (name === "get_food_photo_job") return textResult(metadata(describe(job)));
+  if (name === "get_food_photo_job") return textResult(metadata(await describeWithEntries(job)));
   const index = z.number().int().nonnegative().parse(args.index);
   const image = await readImage(JSON.parse(job.images)[index]);
   return imageResult(image);
