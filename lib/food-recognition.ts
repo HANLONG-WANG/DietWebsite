@@ -5,6 +5,7 @@ import { HttpError, mutateDay, mutateSettings, readDay, writeAuxiliary } from ".
 import { LineError, recognizedLines } from "./recognition-lines";
 import type { foodPhotos } from "../db/schema";
 import { localClock } from "./meal-time";
+import { coverKey } from "./uploaded-images";
 import type { Entry, Food, Meal, MealTime } from "./types";
 
 export type Job = {
@@ -76,7 +77,7 @@ export async function describeWithEntries(job: Job) {
   return { ...info, existing };
 }
 
-async function libraryFoods(owner: string) {
+export async function libraryFoods(owner: string) {
   const row = await env
     .DB!.prepare("SELECT payload FROM journal WHERE id='personal' AND owner_id=?")
     .bind(owner)
@@ -185,12 +186,26 @@ export async function completeLibrary(
   if (job.purpose !== "library")
     throw new HttpError(400, "这是饮食记录任务，请用 complete_food_recognition");
   if (job.completed_at) return describe(job);
-  const f = result.food;
+  const { components: lines, cover: coverIndex, ...f } = result.food;
+  const id = `lib-${job.id}`;
+  let components;
+  try {
+    components = recognizedLines(lines ?? [], await libraryFoods(job.owner_id), id);
+  } catch (e) {
+    throw e instanceof LineError ? new HttpError(400, e.message) : e;
+  }
+  if (coverIndex !== undefined && coverIndex >= JSON.parse(job.images).length)
+    throw new HttpError(400, `cover 超出照片范围：共 ${JSON.parse(job.images).length} 张，从 0 开始`);
+  // The uploader stores a thumbnail per photo; jobs from before covers have none.
+  const cover = coverIndex === undefined ? undefined : `${job.id}-${coverIndex}`;
+  const hasCover = cover && (await env.BUCKET!.head(coverKey(job.owner_id, cover)));
   const food: Food = {
     ...f,
-    id: `lib-${job.id}`,
+    id,
     basis: f.basis || `每 ${f.quantity} ${f.unit}`,
     sourcePhotos: job.id,
+    ...(components.length ? { components } : {}),
+    ...(hasCover ? { cover } : {}),
     ...(job.note ? { note: job.note } : {}),
   };
   await mutateSettings(job.owner_id, (s) => {

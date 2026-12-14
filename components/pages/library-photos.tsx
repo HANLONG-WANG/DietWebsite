@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Camera, ScanLine, Trash2 } from "lucide-react";
 import { ImageGroup } from "@/components/ui-kit/lightbox";
 import { PhotoPicker, uploadFiles } from "@/components/journal/photo-journal";
+import { coverFile, uploadCovers } from "@/lib/client/covers";
 
 type LibraryJob = { id: string; note: string | null; images: string[]; status: string };
 
@@ -98,6 +99,9 @@ export function LibraryPhotoEditor({ onSaved }: { onSaved: () => void }) {
   async function submit() {
     setBusy(true);
     try {
+      // Thumbnails go first, so recognition can already pick one as the cover.
+      setNotice("正在准备封面…");
+      await uploadCovers(await Promise.all(files.map(coverFile)), id);
       await uploadFiles("/api/food-photos", { id, purpose: "library", grouping: "food", note }, files, setNotice);
       toast.success("已提交，AI 识别后会加入食品库");
       onSaved();
@@ -111,7 +115,7 @@ export function LibraryPhotoEditor({ onSaved }: { onSaved: () => void }) {
   return (
     <div className="photo-editor k-lib-photo">
       <p className="quiet">
-        拍商品的正面、背面、营养成分表和配料表，AI 会读取名称、品牌、营养基准、其他营养素、规格换算和配料表建档。食堂料理等没有标签的食品也可以拍，AI 会估算并注明。
+        拍商品的正面、背面、营养成分表和配料表，AI 会读取名称、品牌、营养基准、其他营养素、规格换算和配料表建档，并挑一张照片作封面。食堂料理、便当等成品还会拆出食材明细，没有标签的会估算并注明。
       </p>
       <PhotoPicker files={files} disabled={busy} preparing={preparing} onPreparing={setPreparing} onChange={setFiles} />
       <label className="field">

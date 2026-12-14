@@ -50,6 +50,8 @@ export const component = z.object({
   edited: z.boolean().optional(),
   rawMaterials: z.string().max(3000).optional(),
 });
+/** A cover picture: a fresh UUID, or `<library job UUID>-<photo index>` for a thumbnail uploaded with the job. */
+export const coverId = z.string().regex(/^[0-9a-f-]{36}(-\d{1,2})?$/);
 export const recognition = z.object({
   method: z.enum(["label", "lookup", "estimate"]),
   evidence: z.string().max(2000).optional(),
@@ -76,6 +78,9 @@ export const food = foodCore.extend({
   note: z.string().max(1000).optional(),
   sourcePhotos: z.string().max(100).optional(),
   evidence: z.string().max(2000).optional(),
+  components: z.array(component).max(100).optional(),
+  method: z.enum(["label", "lookup", "estimate"]).optional(),
+  cover: coverId.optional(),
   recipe: z
     .object({
       components: z.array(component).max(100),
@@ -128,6 +133,7 @@ export const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const mealTime = z.object({ time: clockTime, source: z.enum(["manual", "recorded", "exif", "upload"]) });
 export const entry = foodCore.extend({
   meal: mealSchema,
+  foodId: z.string().max(100).optional(),
   components: z.array(component).max(100).optional(),
   take: take.optional(),
   recognition: recognition.optional(),
@@ -379,5 +385,12 @@ export const libraryResult = z.object({
     source: z.string().trim().min(1).max(200),
     basis: z.string().trim().max(200).default(""),
     evidence: z.string().trim().max(2000).optional(),
-  }),
+    method: z.enum(["label", "lookup", "estimate"]).optional(),
+    /** Ingredient lines for one basis amount; only dishes are broken down. */
+    components: z.array(agentComponent).max(60).optional(),
+    /** Index of the photo that best shows what the food is. */
+    cover: z.number().int().min(0).max(99).optional(),
+  })
+    .refine((f) => !f.components?.length || f.kind === "dish", "只有 dish 可以提交 components，食材和调味品用 rawMaterials")
+    .refine((f) => !f.components?.length || f.method, "提交 components 时需要 method"),
 });

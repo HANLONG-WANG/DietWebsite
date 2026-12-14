@@ -1,11 +1,16 @@
 "use client";
-import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { ImagePlus, Images, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import type { Extra, Food, Origin, UnitConversion } from "@/lib/types";
 import { COOKING, PROCESSING } from "@/lib/food-attributes";
 import { convert } from "@/lib/kitchen";
 import { Button, Field } from "@/components/ui-kit/primitives";
 import { ExtraFields, ORIGINS } from "./kitchen/shared";
+import { FoodComponents } from "./kitchen/components-view";
+import { FoodThumb, coverUrl } from "@/components/ui-kit/food-thumb";
+import { coverFile, uploadCovers } from "@/lib/client/covers";
+import { preparePhoto } from "@/lib/prepare-photo";
 
 type Draft = {
   kind: "ingredient" | "dish";
@@ -28,6 +33,7 @@ type Draft = {
   source: string;
   basis: string;
   note: string;
+  cover: string;
 };
 const str = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
 
@@ -53,6 +59,7 @@ function draftOf(f: Partial<Food> | undefined, kind: Draft["kind"]): Draft {
     source: f?.source ?? "包装标示",
     basis: f?.basis ?? "",
     note: f?.note ?? "",
+    cover: f?.cover ?? "",
   };
 }
 
@@ -62,6 +69,7 @@ export function LibraryFoodForm({
   kind = "ingredient",
   onSave,
   onEditRecipe,
+  onEditLines,
   evidence,
 }: {
   evidence?: React.ReactNode;
@@ -69,6 +77,8 @@ export function LibraryFoodForm({
   kind?: Draft["kind"];
   onSave: (food: Food) => void;
   onEditRecipe?: () => void;
+  /** Opens the editor for a dish's ingredient lines. */
+  onEditLines?: () => void;
 }) {
   const [d, setD] = useState(() => draftOf(food, kind));
   // An existing entry opens read-only; fields unlock only after「编辑」.
@@ -103,6 +113,8 @@ export function LibraryFoodForm({
       ...(food?.recipe ? { recipe: food.recipe } : {}),
       ...(food?.sourcePhotos ? { sourcePhotos: food.sourcePhotos } : {}),
       ...(food?.evidence ? { evidence: food.evidence } : {}),
+      ...(food?.components ? { components: food.components } : {}),
+      ...(food?.method ? { method: food.method } : {}),
       id: food?.id ?? crypto.randomUUID(),
       kind: d.kind,
       name: d.name.trim(),
@@ -124,13 +136,17 @@ export function LibraryFoodForm({
       ...opt("origin", d.origin),
       ...opt("rawMaterials", d.rawMaterials.trim()),
       ...opt("note", d.note.trim()),
+      ...opt("cover", d.cover),
     } as Food;
     onSave(after);
   }
 
+  // Lines are stated for one basis amount, so the basis cannot change under them.
+  const lockBasis = !!food?.components?.length;
   const baseUnits = [...new Set([d.unit, ...d.units.flatMap((u) => [u.unit, u.of])].filter(Boolean))];
   return (
     <div className={editing ? "k-lib-form" : "k-lib-form k-readonly"}>
+      <CoverPicker name={d.name || food?.name || "食"} value={d.cover} jobId={food?.sourcePhotos} editing={editing} onChange={(cover) => set("cover", cover)} />
       <fieldset className="k-lib-fields" disabled={!editing}>
       <div className="k-chips">
         {(
@@ -155,9 +171,11 @@ export function LibraryFoodForm({
       <h3 className="k-form-h">营养数据</h3>
       <div className="k-basis">
         <span>每</span>
-        <input aria-label="基准数量" inputMode="decimal" className="k-num" {...text("quantity")} />
-        <input aria-label="基准单位" className="k-unit-input" {...text("unit")} />
-        <span className="quiet">按包装标注的基准填写，例如每 100 g、每 15 ml、每 1 袋</span>
+        <input aria-label="基准数量" inputMode="decimal" className="k-num" disabled={lockBasis} {...text("quantity")} />
+        <input aria-label="基准单位" className="k-unit-input" disabled={lockBasis} {...text("unit")} />
+        <span className="quiet">
+          {lockBasis ? "食材明细按这个基准量记录，基准不能修改" : "按包装标注的基准填写，例如每 100 g、每 15 ml、每 1 袋"}
+        </span>
       </div>
       <div className="form-grid four">
         <Field label="热量 kcal">
@@ -258,6 +276,23 @@ export function LibraryFoodForm({
         <input maxLength={1000} {...text("note")} />
       </Field>
       </fieldset>
+      {!!food?.components?.length && (
+        <div className="k-panel">
+          <div className="k-line">
+            <h3>食材明细</h3>
+            <small>
+              每 {food.quantity} {food.unit} · {food.components.length} 种食材
+            </small>
+          </div>
+          <FoodComponents food={food} />
+          <p className="k-note">从食品库记录这份食品时，食材会按食用量分摊进日记。修改明细不会改动过去的记录。</p>
+          {onEditLines && (
+            <button type="button" className="button" onClick={onEditLines}>
+              编辑食材
+            </button>
+          )}
+        </div>
+      )}
       {recipe && (
         <div className="k-panel">
           <div className="k-line">
@@ -300,6 +335,97 @@ export function LibraryFoodForm({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The cover shown in lists and the journal: upload one, or take one of the photos the entry was built from. */
+function CoverPicker({
+  name,
+  value,
+  jobId,
+  editing,
+  onChange,
+}: {
+  name: string;
+  value: string;
+  jobId?: string;
+  editing: boolean;
+  onChange: (cover: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [photos, setPhotos] = useState<string[] | null>(null);
+  const picture = value ? { src: coverUrl(value), images: [coverUrl(value)] } : null;
+  async function use(source: () => Promise<Blob>) {
+    setBusy(true);
+    try {
+      const [id] = await uploadCovers([await coverFile(await source())]);
+      onChange(id);
+      setPhotos(null);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "封面上传失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function showPhotos() {
+    if (photos) return setPhotos(null);
+    const res = await fetch(`/api/food-photos?id=${jobId}`, { cache: "no-store" });
+    if (!res.ok) return toast.error("建档照片读取失败");
+    setPhotos(((await res.json()) as { images: string[] }).images);
+  }
+  return (
+    <div className="k-cover">
+      <FoodThumb name={name} picture={picture} />
+      <div className="k-cover-side">
+        <b>封面</b>
+        {editing ? (
+          <div className="k-cover-actions">
+            <button type="button" className="k-link green" disabled={busy} onClick={() => input.current?.click()}>
+              <ImagePlus size={14} /> {busy ? "处理中…" : value ? "换一张" : "上传照片"}
+            </button>
+            {jobId && (
+              <button type="button" className="k-link green" disabled={busy} onClick={() => void showPhotos()}>
+                <Images size={14} /> 从建档照片选
+              </button>
+            )}
+            {value && (
+              <button type="button" className="k-link" disabled={busy} onClick={() => onChange("")}>
+                移除
+              </button>
+            )}
+          </div>
+        ) : (
+          <small className="quiet">{value ? "点图片可放大查看" : "还没有封面，点「编辑」后可以添加"}</small>
+        )}
+        <input
+          ref={input}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void use(() => preparePhoto(file));
+          }}
+        />
+      </div>
+      {editing && photos && (
+        <div className="k-cover-photos">
+          {photos.map((src, i) => (
+            <button
+              type="button"
+              key={src}
+              disabled={busy}
+              aria-label={`用第 ${i + 1} 张作封面`}
+              onClick={() => void use(() => fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(Error("照片读取失败")))))}
+            >
+              <img src={src} alt="" loading="lazy" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

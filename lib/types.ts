@@ -79,6 +79,12 @@ export type Food = Nutrients & {
   evidence?: string;
   /** Reusable recipe for a dish. */
   recipe?: { components: Component[]; portions: number | null; weight: number | null };
+  /** What one basis amount (quantity unit) of a bought or canteen dish is made of. Not a recipe: nothing is cooked. */
+  components?: Component[];
+  /** How the AI obtained the totals; with label or lookup the totals stay fixed when lines change. */
+  method?: Recognition["method"];
+  /** Cover picture id, served by /api/food-covers. */
+  cover?: string;
 };
 export type MealTime = {
   time: string;
@@ -99,8 +105,11 @@ export type AnalysisPhoto = {
 };
 export type Entry = Omit<
   Food,
-  "kind" | "recipe" | "units" | "brand" | "rawState" | "prep" | "cooking" | "processing" | "rawMaterials" | "note" | "sourcePhotos" | "evidence"
+  | "kind" | "recipe" | "units" | "brand" | "rawState" | "prep" | "cooking" | "processing" | "rawMaterials" | "note"
+  | "sourcePhotos" | "evidence" | "components" | "method" | "cover"
 > & {
+  /** The library food (or recipe) this entry was recorded from; its cover is shown in the journal. */
+  foodId?: string;
   meal: Meal;
   mealTime?: MealTime;
   mealGroup?: string;

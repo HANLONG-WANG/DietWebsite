@@ -1,5 +1,5 @@
 "use client";
-import type { Batch, Component, Entry, State } from "@/lib/types";
+import type { Batch, Component, Entry, Food, Recognition, State } from "@/lib/types";
 import { AMOUNT_SOURCES, componentNutrition, componentsNutrition, r1, r2, scaledComponents } from "@/lib/kitchen";
 import { TempTag } from "./shared";
 
@@ -42,25 +42,31 @@ export function ScaledComponents({ batch, share }: { batch: Batch; share: number
   );
 }
 
+/** How far the lines' own sum is from recorded totals that come from a label, a lookup or an estimate. */
+function gapNote(lines: Component[], kcal: number, method: Recognition["method"]) {
+  const sum = componentsNutrition(lines);
+  const gap = sum ? Math.round(sum.kcal - kcal) : 0;
+  if (!sum || Math.abs(gap) < 1) return undefined;
+  const from = method === "label" ? "来自标签" : method === "lookup" ? "来自查到的资料" : "为估算";
+  return `食材推算合计 ${Math.round(sum.kcal)} kcal，比入账值${gap > 0 ? "多" : "少"} ${Math.abs(gap)} kcal。入账值${from}，食材用量为推算。`;
+}
+
 /** The ingredient lines behind a journal entry, cooked directly or taken from a batch. */
 export function EntryComponents({ entry, state }: { entry: Entry; state: State }) {
   const batch = entry.take && state.batches?.find((b) => b.id === entry.take!.batch);
   const lines = entry.components ?? (batch ? scaledComponents(batch, entry.take!.share) : null);
   if (!lines?.length) return null;
-  // Recognized food: the recorded total can come from a label while the lines are estimates.
-  const sum = entry.recognition ? componentsNutrition(lines) : null;
-  const gap = sum ? Math.round(sum.kcal - entry.kcal) : 0;
   return (
     <details className="k-details k-entry-lines">
       <summary>食材 · {lines.length} 项</summary>
-      <Lines
-        components={lines}
-        note={
-          sum && Math.abs(gap) >= 1
-            ? `食材推算合计 ${Math.round(sum.kcal)} kcal，比入账值${gap > 0 ? "多" : "少"} ${Math.abs(gap)} kcal。入账值${entry.recognition!.method === "label" ? "来自标签" : entry.recognition!.method === "lookup" ? "来自查到的资料" : "为估算"}，食材用量为推算。`
-            : undefined
-        }
-      />
+      {/* Recognized food: the recorded total can come from a label while the lines are estimates. */}
+      <Lines components={lines} note={entry.recognition && gapNote(lines, entry.kcal, entry.recognition.method)} />
     </details>
   );
+}
+
+/** A bought or canteen dish's lines for one basis amount; journal entries get them scaled. */
+export function FoodComponents({ food }: { food: Food }) {
+  if (!food.components?.length) return null;
+  return <Lines components={food.components} note={gapNote(food.components, food.kcal, food.method ?? "estimate")} />;
 }

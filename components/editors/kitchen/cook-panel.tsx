@@ -64,6 +64,7 @@ export function CookPanel({
   editRecipe,
   editBatch,
   onBatchEdited,
+  libraryDish,
   actions,
 }: {
   state: State;
@@ -76,6 +77,8 @@ export function CookPanel({
   /** Corrects a stored batch's cooking record; the caller previews and confirms the cascade. */
   editBatch?: Batch;
   onBatchEdited?: (after: Batch) => void;
+  /** `entry` stands for a bought or canteen dish in the library: its lines are edited, nothing is saved as a recipe. */
+  libraryDish?: boolean;
   actions: KitchenActions;
 }) {
   const batchMode = !!editBatch;
@@ -249,6 +252,8 @@ export function CookPanel({
         source: "自制计算",
         origin,
         components,
+        // Cooked from a recipe: the journal shows the recipe's cover.
+        ...(!entry && loaded ? { foodId: loaded.id } : {}),
       };
       actions.record(draft);
       actions.done(entry ? undefined : `已记录${MEALS[meal]}「${name.trim()}」`);
@@ -409,7 +414,7 @@ export function CookPanel({
           </>)}
         </>
       )}
-      {entry && !recipeMode && (
+      {entry && !recipeMode && !libraryDish && (
         <div className="k-pair">
           <span>常用食谱</span>
           <select aria-label="保存食谱" value={saveRecipe} onChange={(e) => setSaveRecipe(e.target.value as typeof saveRecipe)}>

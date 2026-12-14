@@ -15,6 +15,7 @@ import { localClock } from "../../../lib/meal-time";
 import { clockTime, date, mealSchema, photoResult } from "../../../lib/validation";
 import { imageKeys, uploadedBatches } from "../../../lib/photo-batches";
 import {
+  coverKey,
   deleteImages,
   jpegBuffers,
   readImage,
@@ -280,7 +281,10 @@ export async function DELETE(request: Request) {
       if (entryId && updated.entries.some(belongs))
         return new Response(null, { status: 204 });
     }
-    await deleteImages(JSON.parse(job.images));
+    const keys: string[] = JSON.parse(job.images);
+    await deleteImages(keys);
+    // A cancelled library job also drops the cover thumbnails uploaded with it.
+    if (job.purpose === "library") await deleteImages(keys.map((_, i) => coverKey(job.owner_id, `${job.id}-${i}`)));
     await writeAuxiliary(
       db
         .prepare("DELETE FROM food_photos WHERE id=? AND deleting=1")

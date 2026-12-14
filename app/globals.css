@@ -2202,3 +2202,16 @@ details a {
 }
 
 .chart-goal { font-size: 13px; color: var(--muted); text-align: right; margin: 4px 20px 0; }
+
+/* Food pictures: a cover or recognition photo, else the first character on a colour picked by name. */
+.food-thumb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9px; overflow: hidden; background: #eef2e8; font-weight: 600; font-size: 16px; line-height: 1; user-select: none; }
+.food-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+button.food-thumb { cursor: zoom-in; }
+.food-thumb.tone-0 { background: #e3eddb; color: #4b6b3c; }
+.food-thumb.tone-1 { background: #f3e9d2; color: #86662a; }
+.food-thumb.tone-2 { background: #f5e2d8; color: #985539; }
+.food-thumb.tone-3 { background: #dcebe7; color: #3c6a61; }
+.food-thumb.tone-4 { background: #e9e3f0; color: #67517e; }
+.food-thumb.tone-5 { background: #f4e3e5; color: #91505b; }
+.food-row > .k-entry-lines { padding-left: 50px; }
+.library-list > button > span:not(.food-thumb) { flex: 1; min-width: 0; }

@@ -2,13 +2,14 @@
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Camera, Plus, Search, Trash2 } from "lucide-react";
-import type { Food, State } from "@/lib/types";
+import type { Entry, Food, State } from "@/lib/types";
 import type { BatchOp, SettingsOp } from "@/lib/journal-ops";
 import type { RejectedTake } from "@/lib/client/journal-store";
 import { PantryManager } from "./pantry-manager";
 import { LibraryEvidence, LibraryPhotoEditor, PendingLibraryJobs, useLibraryJobs } from "./library-photos";
 import { today } from "@/lib/model";
-import { r1 } from "@/lib/kitchen";
+import { nutritionOnly, r1 } from "@/lib/kitchen";
+import { FoodThumb, foodPicture } from "@/components/ui-kit/food-thumb";
 import { Modal } from "@/components/ui-kit/primitives";
 import { undoToast } from "@/components/ui-kit/dialogs";
 import { LibraryFoodForm } from "@/components/editors/library-food-form";
@@ -55,6 +56,7 @@ export function FoodLibrary({
           food={food}
           kind={kind}
           onEditRecipe={food?.recipe ? () => editRecipe(food) : undefined}
+          onEditLines={food?.components?.length ? () => editLines(food) : undefined}
           evidence={food && (food.sourcePhotos || food.evidence) ? <LibraryEvidence jobId={food.sourcePhotos} evidence={food.evidence} /> : undefined}
           onSave={(after) => {
             change({ type: "food.put", before: food ?? null, after });
@@ -63,6 +65,45 @@ export function FoodLibrary({
           }}
         />
       ),
+    });
+  }
+  /** A dish's lines are edited like a recognized journal entry's: label totals stay, estimates follow the lines. */
+  function editLines(food: Food) {
+    const entry: Entry = {
+      id: food.id,
+      name: food.name,
+      quantity: food.quantity,
+      unit: food.unit,
+      basis: food.basis,
+      source: food.source,
+      ...nutritionOnly(food),
+      ...(food.origin ? { origin: food.origin } : {}),
+      meal: "lunch",
+      components: food.components,
+      recognition: { method: food.method ?? "estimate" },
+    };
+    const actions: KitchenActions = {
+      record: (draft) => {
+        const before = state.foods.find((f) => f.id === food.id) ?? food;
+        const { extra: _extra, incomplete: _incomplete, ...rest } = before;
+        void _extra;
+        void _incomplete;
+        change({
+          type: "food.put",
+          before,
+          after: { ...rest, ...nutritionOnly(draft), name: draft.name, ...(draft.origin ? { origin: draft.origin } : {}), components: draft.components },
+        });
+      },
+      putBatch: () => {},
+      putFood: (before, after) => change({ type: "food.put", before, after }),
+      done: () => {
+        close();
+        toast.success("已保存食材明细");
+      },
+    };
+    setModal({
+      title: `编辑食材 · ${food.name}`,
+      body: () => <CookPanel state={state} date={today()} meal="lunch" entry={entry} libraryDish actions={actions} />,
     });
   }
   function editRecipe(food?: Food) {
@@ -224,6 +265,7 @@ function FoodList({
           const kind = kindOf(f);
           return (
             <div className="k-lib-row" key={f.id}>
+              <FoodThumb name={f.name} picture={foodPicture(f)} />
               <button type="button" className="k-lib-main" onClick={() => onEdit(f)}>
                 <span className="k-lib-name">
                   {f.name}
@@ -233,6 +275,7 @@ function FoodList({
                   <span className="k-tag soft">{{ ingredient: "食材", dish: "食物", recipe: "食谱", all: "" }[kind]}</span>
                   {f.rawState && <span className="k-tag plain">{f.rawState}</span>}
                   {f.rawMaterials && <span className="k-tag plain">有配料表</span>}
+                  {!!f.components?.length && <span className="k-tag plain">{f.components.length} 种食材</span>}
                   {!!f.units?.length && <span className="k-tag plain">{f.units.length} 种单位</span>}
                 </span>
                 <small className="k-lib-basis">

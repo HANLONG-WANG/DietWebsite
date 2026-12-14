@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { batchStatus, convert, parseAmount, shareFor, sumNutrition, type Movement } from "../lib/kitchen";
-import type { Batch } from "../lib/types";
+import { batchStatus, componentsNutrition, convert, libraryLines, parseAmount, shareFor, sumNutrition, type Movement } from "../lib/kitchen";
+import type { Batch, Food } from "../lib/types";
 
 const batch: Batch = {
   id: "rice", name: "米饭", date: "2026-12-14", createdAt: "2026-12-14T00:00:00Z",
@@ -143,4 +143,19 @@ test("统计小结给出食材明细覆盖与用量来源", async () => {
   const section = (await summary(s, "2026-12-14")).sections.find((x) => x.title === "食材明细");
   assert.match(section!.text, /占入账热量 75%（1\/2 项）/);
   assert.match(section!.text, /本人称重 100%/);
+});
+
+test("从食品库记录成品时，食材按食用量与基准量的比例分摊", () => {
+  const bento: Food = {
+    id: "bento", name: "鸡肉便当", quantity: 1, unit: "盒", basis: "每 1 盒", source: "包装", kind: "dish",
+    kcal: 620, protein: null, fat: null, carbs: null, method: "label",
+    components: [
+      { id: "a", name: "米饭", quantity: 220, unit: "g", base: { quantity: 100, unit: "g", kcal: 145, protein: null, fat: null, carbs: null } },
+      { id: "b", name: "食用油", quantity: 5, unit: "g", base: { quantity: 100, unit: "g", kcal: 900, protein: null, fat: null, carbs: null } },
+    ],
+  };
+  const half = libraryLines(bento, 0.5);
+  assert.deepEqual(half.map((c) => c.quantity), [110, 2.5]);
+  assert.ok(half.every((c, i) => c.id !== bento.components![i].id));
+  assert.equal(Math.round(componentsNutrition(half)!.kcal), Math.round((319 + 45) / 2));
 });

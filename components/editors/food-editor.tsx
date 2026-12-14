@@ -3,7 +3,8 @@ import { useState, type FormEvent } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import type { Entry, Extra, Food, Meal, Origin, State, Take } from "@/lib/types";
 import { MEALS } from "@/lib/data";
-import { convert, nutritionOnly, r2, scaleNutrition } from "@/lib/kitchen";
+import { convert, libraryLines, nutritionOnly, r2, scaleNutrition } from "@/lib/kitchen";
+import { FoodThumb, foodPicture } from "@/components/ui-kit/food-thumb";
 import { round } from "@/lib/model";
 import { Button, Field } from "@/components/ui-kit/primitives";
 import { CookPanel } from "./kitchen/cook-panel";
@@ -201,6 +202,7 @@ function LibraryPanel({
             </summary>
             {recipes.map((r) => (
               <button key={r.id} type="button" onClick={() => onCook(r)}>
+                <FoodThumb name={r.name} picture={foodPicture(r)} zoom={false} />
                 <span>
                   {r.name}
                   <small>
@@ -228,10 +230,12 @@ function LibraryPanel({
                 setUnit(f.unit);
               }}
             >
+              <FoodThumb name={f.name} picture={foodPicture(f)} zoom={false} />
               <span>
                 {f.name}
                 <small>
                   {f.quantity} {f.unit} · {f.basis}
+                  {!!f.components?.length && ` · ${f.components.length} 种食材`}
                 </small>
               </span>
               <strong>
@@ -281,7 +285,21 @@ function LibraryPanel({
           onClick={() =>
             selected &&
             ratio !== null &&
-            onSave({ ...toDraft(selected), ...scaleNutrition(nutritionOnly(selected), ratio), quantity: Number(quantity), unit: chosenUnit })
+            onSave({
+              ...toDraft(selected),
+              ...scaleNutrition(nutritionOnly(selected), ratio),
+              quantity: Number(quantity),
+              unit: chosenUnit,
+              // The entry being edited is listed as itself; any other choice is a library food.
+              ...(entry && selected === entry ? (entry.foodId ? { foodId: entry.foodId } : {}) : { foodId: selected.id }),
+              // A dish's lines come along, scaled to what was eaten; its totals keep their own source.
+              ...(selected !== entry && selected.components?.length
+                ? {
+                    components: libraryLines(selected, ratio),
+                    recognition: { method: selected.method ?? "estimate", ...(selected.evidence ? { evidence: selected.evidence } : {}) },
+                  }
+                : {}),
+            })
           }
         >
           {entry ? "保存修改" : "加入" + MEALS[meal]}

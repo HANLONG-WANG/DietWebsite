@@ -2,6 +2,7 @@ import type {
   Batch,
   Component,
   Entry,
+  Food,
   Nutrition,
   State,
   Take,
@@ -285,6 +286,11 @@ export function scaledComponents(batch: Batch, share: number) {
 }
 
 export const newId = () => crypto.randomUUID();
+
+/** A library food's lines for `ratio` of its basis amount, as a journal entry's own lines. */
+export function libraryLines(food: Food, ratio: number): Component[] {
+  return (food.components ?? []).map((c) => ({ ...c, id: newId(), quantity: c.quantity * ratio }));
+}
 
 // ---------- corrections ----------
 

@@ -226,6 +226,8 @@ function JournalShell({ userId }: { userId: string }) {
             }
           : {};
         const after: Entry = {
+          // The picture source survives edits that do not choose another library food.
+          ...(editing && entry.foodId ? { foodId: entry.foodId } : {}),
           ...draft,
           ...keep,
           mealTime: editing ? entry.mealTime : recordedMealTime(),

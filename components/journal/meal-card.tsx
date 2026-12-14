@@ -8,6 +8,7 @@ import { MEALS } from "@/lib/data";
 import { totals, round } from "@/lib/model";
 import { mealIcons } from "@/components/journal/display";
 import { EntryComponents } from "@/components/editors/kitchen/components-view";
+import { FoodThumb, entryPicture } from "@/components/ui-kit/food-thumb";
 import { type JournalProps } from "@/components/journal/journal-props";
 export function MealCard({
   s,
@@ -100,6 +101,7 @@ export function MealCard({
               <div className="food-list">
                 {entries.map((e) => (
                   <div className="food-row" key={e.id}>
+                    <FoodThumb name={e.name} picture={entryPicture(e, s, photos.jobs)} />
                     <div className="food-info">
                       <div className="food-title-line">
                         <button className="food-name" onClick={() => foodModal(meal, e)}>{e.name}</button>

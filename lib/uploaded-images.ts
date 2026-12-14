@@ -44,13 +44,16 @@ export async function storeImages(prefix: string, buffers: ArrayBuffer[]) {
   }
   return keys;
 }
-export async function readImage(key: string | undefined) {
+export async function readImage(key: string | undefined, cache = "private, no-store") {
   const object = key && await env.BUCKET!.get(key);
   if (!object) throw new HttpError(404, "图片不存在");
   return new Response(object.body, { headers: {
-    "Cache-Control": "private, no-store", "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff",
+    "Cache-Control": cache, "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff",
   } });
 }
+
+/** Cover pictures of library foods. Ids never get new content, so they can be cached. */
+export const coverKey = (owner: string, id: string) => `covers/${owner}/${id}.jpg`;
 
 export async function deleteImages(keys: string[]) {
   for (let i = 0; i < keys.length; i += 500) await env.BUCKET!.delete(keys.slice(i, i + 500));
