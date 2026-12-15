@@ -2190,6 +2190,20 @@ details a {
 .food-save { flex: none; padding: 10px 0 16px; border-top: 1px solid var(--line); }
 .food-save .primary { margin: 0; }
 .food-editor > .tabs, .food-editor > h2, .food-editor > p { flex-shrink: 0; }
+.food-entry-editor > .portion { flex-shrink: 0; margin-top: 10px; }
+.food-entry-editor > .portion p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+@media (max-width: 700px) {
+  /* Adding or editing a meal's food takes the whole screen, and the library list gets all the height left over. */
+  .modal:has(> .food-entry-editor) { top: 0; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+  .food-entry-editor { flex: 1; }
+  .food-entry-editor > form, .food-entry-editor .food-editor-scroll { flex: 1; }
+  .food-entry-editor .library-list { max-height: none; }
+}
+/* Dots: each item wraps whole; the inner line is shifted left by one gap and clipped, which hides the dot of any item that starts a line. */
+.dots { display: block; overflow: hidden; --dot-gap: 13px; }
+.dots > span { display: block; margin-left: calc(-1 * var(--dot-gap)); }
+.dots .dot { display: inline-block; position: relative; padding-left: var(--dot-gap); }
+.dots .dot::before { content: "·"; position: absolute; left: 0; width: var(--dot-gap); text-align: center; }
 .ride-actions { position: relative; margin-left: 0; }
 .ride-row .ride-heading > .tag { margin-left: auto; }
 .ride-actions summary { cursor: pointer; display: grid; place-items: center; min-width: 34px; min-height: 34px; }

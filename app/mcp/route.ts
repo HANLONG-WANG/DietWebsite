@@ -15,6 +15,7 @@ import { HttpError, sameOrigin } from "../../lib/storage";
 const uuid = { type: "string", format: "uuid" };
 const number = { type: "number", minimum: 0, maximum: 100000 };
 const nutrient = { anyOf: [number, { type: "null" }] };
+const macro = { ...nutrient, description: "标签列出的照填，标签没列出的填 0，本身不含的（如维生素片的脂肪、鱼油的碳水）填 0；照片估算时只有很可能含有却无从推断才填 null。" };
 const string = { type: "string" };
 function object(properties: Record<string, unknown>, required = Object.keys(properties)) {
   return { type: "object", properties, required, additionalProperties: false };
@@ -39,7 +40,7 @@ const weeklyInput = dailyReviewRequest.omit({ day: true }).extend({ week: date }
 const extraSchema = { type: "object", properties: Object.fromEntries(EXTRA_KEYS.map((k) => [k, number])), additionalProperties: false,
   description: "标签或资料中读到的其他营养素，单位见食品库说明：糖质、糖类、膳食纤维、饱和、反式和不饱和脂肪酸、食盐相当量为 g；EPA、DHA、钠、钾、钙、铁、镁、锌、铜、维生素 B1/B2/B6/C/E、烟酸、泛酸、胆固醇、咖啡因为 mg；硒、铬、维生素 A/B12/D/K、叶酸、生物素为 µg。未读到的项省略，不要填 0。" };
 const originSchema = { enum: ["自制", "食堂", "餐厅", "便利店", "超市熟食", "其他"] };
-const baseSchema = object({ quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number, protein: nutrient, fat: nutrient, carbs: nutrient, extra: extraSchema }, ["quantity", "unit", "kcal", "protein", "fat", "carbs"]);
+const baseSchema = object({ quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number, protein: macro, fat: macro, carbs: macro, extra: extraSchema }, ["quantity", "unit", "kcal", "protein", "fat", "carbs"]);
 const componentSchema = object({
   name: { ...string, description: "真实食材或有依据的复合食品名，如照烧酱。不得使用未明确组成、未知食材、热量补差等占位名。" },
   quantity: { type: "number", exclusiveMinimum: 0 }, unit: string,
@@ -74,11 +75,11 @@ const tools = [
       kind: { enum: ["ingredient", "dish"], description: "ingredient 为可作配料的食材或调味品，dish 为成品或料理。" },
       name: { ...string, description: "照抄包装或菜单上的原文名称，保持原语言，不翻译、不附加中文译名；没有文字时再自行命名。" },
       brand: { ...string, description: "品牌原文，保持原语言。" }, quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number,
-      protein: nutrient, fat: nutrient, carbs: nutrient, extra: extraSchema,
+      protein: macro, fat: macro, carbs: macro, extra: extraSchema,
       units: { type: "array", maxItems: 20, items: object({ unit: string, amount: { type: "number", exclusiveMinimum: 0 }, of: string }), description: "有依据的换算，如 1 袋 = 30 克、1 个 = 58 克。质量与体积之间仅在有该食品依据时填写。" },
       rawMaterials: { ...string, description: "配料表原文。" }, rawState: { enum: ["生", "熟"] }, processing: { enum: ["未加工", "轻加工", "加工食品", "超加工食品"] },
       origin: originSchema, source: { ...string, description: "数据来源，如包装背面营养成分表、厂商官网。" },
-      basis: { ...string, description: "仅在基准需要说明时填写，如可食部、沥干后。" },
+      basis: { ...string, description: "只写基准量本身的限定，几个字，如可食部、沥干后、冲调前；不需要就省略。换算过程和原包装标注值写 evidence。" },
       evidence: { ...string, maxLength: 2000, description: "依据与不确定之处，资料链接写在这里。" },
       method: { enum: ["label", "lookup", "estimate"], description: "营养值的取得方式：标签换算 label，匹配资料 lookup，依赖估计 estimate。提交 components 时必填。" },
       components: { type: "array", maxItems: 60, items: componentSchema, description: "仅 dish：一个营养基准量（quantity unit）的食材明细，规则同 complete_food_recognition。ingredient 不拆，用 rawMaterials。" },
@@ -86,10 +87,10 @@ const tools = [
     }, ["kind", "name", "quantity", "unit", "kcal", "protein", "fat", "carbs", "source"]),
   }) },
   { name: "read_food_image", description: "读取一张原始食品照片，index 从 0 开始。识别前查看同组所有照片。", inputSchema: object({ id: uuid, index: { type: "integer", minimum: 0 } }) },
-  { name: "complete_food_recognition", description: "按原编号入账。food 组只提交一项；split 和 legacy 组合看所有照片，按实际食物分别提交，同一食物的不同角度只计一次。按实际食用量合计热量与营养，优先采用标签并注明来源，未知营养素填 null。", inputSchema: object({
+  { name: "complete_food_recognition", description: "按原编号入账。food 组只提交一项；split 和 legacy 组合看所有照片，按实际食物分别提交，同一食物的不同角度只计一次。按实际食用量合计热量与营养，优先采用标签并注明来源。三大营养素的 0 与 null 见各字段说明。", inputSchema: object({
     id: uuid, items: { type: "array", minItems: 1, maxItems: 50, items: object({
       name: { ...string, description: "有包装或菜单文字时照抄原文名称，保持原语言，不翻译、不附加中文译名；没有文字时再自行命名。" }, quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number,
-      protein: nutrient, fat: nutrient, carbs: nutrient, method: { enum: ["label", "lookup", "estimate"] },
+      protein: macro, fat: macro, carbs: macro, method: { enum: ["label", "lookup", "estimate"] },
       basis: { type: "string", maxLength: 200, description: "仅写备注以外影响热量的假设；常规标准份可省略。" }, source: { type: "string", maxLength: 200 }, note: { type: "string", maxLength: 1000, description: "单项自动保留上传备注；拆成多项时，将用户原话分配给对应食品，每句话只保留一次。" },
       extra: extraSchema, origin: originSchema,
       evidence: { type: "string", maxLength: 2000, description: "整份营养与食材推算的依据、参考资料链接、明显偏差的可能原因和不确定之处。" },

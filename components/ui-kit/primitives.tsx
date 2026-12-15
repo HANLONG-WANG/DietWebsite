@@ -103,3 +103,15 @@ export function download(value: unknown, name: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+/** Items separated by middle dots. Each item wraps as a unit, and a dot that would start a line is hidden, so no line begins or ends with one. */
+export function Dots({ items, className }: { items: ReactNode[]; className?: string }) {
+  return (
+    <span className={className ? "dots " + className : "dots"}>
+      <span>
+        {items.filter((x) => x !== null && x !== undefined && x !== false && x !== "").map((x, i) => (
+          <span key={i} className="dot">{x}</span>
+        ))}
+      </span>
+    </span>
+  );
+}

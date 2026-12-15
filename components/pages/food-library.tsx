@@ -10,7 +10,7 @@ import { LibraryEvidence, LibraryPhotoEditor, PendingLibraryJobs, useLibraryJobs
 import { today } from "@/lib/model";
 import { nutritionOnly, r1 } from "@/lib/kitchen";
 import { FoodThumb, foodPicture } from "@/components/ui-kit/food-thumb";
-import { Modal } from "@/components/ui-kit/primitives";
+import { Dots, Modal } from "@/components/ui-kit/primitives";
 import { undoToast } from "@/components/ui-kit/dialogs";
 import { LibraryFoodForm } from "@/components/editors/library-food-form";
 import { CookPanel } from "@/components/editors/kitchen/cook-panel";
@@ -267,10 +267,7 @@ function FoodList({
             <div className="k-lib-row" key={f.id}>
               <FoodThumb name={f.name} picture={foodPicture(f)} />
               <button type="button" className="k-lib-main" onClick={() => onEdit(f)}>
-                <span className="k-lib-name">
-                  {f.name}
-                  {f.brand && <small> · {f.brand}</small>}
-                </span>
+                <Dots className="k-lib-name" items={[f.name, f.brand]} />
                 <span className="k-lib-tags">
                   <span className="k-tag soft">{{ ingredient: "食材", dish: "食物", recipe: "食谱", all: "" }[kind]}</span>
                   {f.rawState && <span className="k-tag plain">{f.rawState}</span>}
@@ -279,13 +276,14 @@ function FoodList({
                   {!!f.units?.length && <span className="k-tag plain">{f.units.length} 种单位</span>}
                 </span>
                 <small className="k-lib-basis">
-                  <span>
-                    每 {f.quantity} {f.unit} · <b>{Math.round(f.kcal)}</b> kcal
-                  </span>
-                  <span>
-                    蛋白质 {f.protein === null ? "—" : r1(f.protein)} · 脂肪 {f.fat === null ? "—" : r1(f.fat)} · 碳水{" "}
-                    {f.carbs === null ? "—" : r1(f.carbs)}
-                  </span>
+                  <Dots items={[`每 ${f.quantity} ${f.unit}`, <><b>{Math.round(f.kcal)}</b> kcal</>]} />
+                  <Dots
+                    items={[
+                      `蛋白质 ${f.protein === null ? "—" : r1(f.protein)}`,
+                      `脂肪 ${f.fat === null ? "—" : r1(f.fat)}`,
+                      `碳水 ${f.carbs === null ? "—" : r1(f.carbs)}`,
+                    ]}
+                  />
                 </small>
               </button>
               {f.recipe && (

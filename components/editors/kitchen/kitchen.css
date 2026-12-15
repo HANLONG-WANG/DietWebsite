@@ -173,7 +173,8 @@
 .k-lib-main { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 9px 4px; border-radius: 6px; }
 .k-lib-main:hover { background: #f8f9f3; }
 .k-lib-name { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
-.k-lib-name small { font-weight: 400; color: var(--muted); font-size: 12px; }
+/* The brand, after the name. */
+.k-lib-name .dot + .dot { font-weight: 400; color: var(--muted); font-size: 12px; }
 .k-lib-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .k-lib-tags .k-tag { margin: 0; }
 .k-lib-basis { color: var(--muted); font-size: 11.5px; }
@@ -227,7 +228,6 @@
 
 /* Library list: a list on phones, cards on wider screens. */
 .k-lib-basis b { font-weight: 600; color: var(--ink); }
-.k-lib-basis span { display: block; }
 @media (min-width: 701px) {
   .k-lib-tools { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 14px; }
   .k-lib-tools .search { flex: 1 1 100%; }

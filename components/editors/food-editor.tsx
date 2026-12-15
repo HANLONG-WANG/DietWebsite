@@ -6,7 +6,7 @@ import { MEALS } from "@/lib/data";
 import { convert, libraryLines, normalizeUnit, nutritionOnly, r2, scaleNutrition } from "@/lib/kitchen";
 import { FoodThumb, foodPicture } from "@/components/ui-kit/food-thumb";
 import { round } from "@/lib/model";
-import { Button, Field } from "@/components/ui-kit/primitives";
+import { Button, Dots, Field } from "@/components/ui-kit/primitives";
 import { CookPanel } from "./kitchen/cook-panel";
 import { PantryPanel } from "./kitchen/pantry-panel";
 import { ExtraFields, ORIGINS } from "./kitchen/shared";
@@ -77,7 +77,7 @@ export function FoodEditor({
         ["manual", "手动热量"],
       ];
   return (
-    <div className="modal-body food-editor">
+    <div className="modal-body food-editor food-entry-editor">
       <p className="eyebrow">FOOD JOURNAL</p>
       <h2>{entry ? "编辑食物" : "给" + MEALS[meal] + "添一笔"}</h2>
       {entry?.id.startsWith("photo-") && (
@@ -234,9 +234,7 @@ function LibraryPanel({
               <span>
                 {f.name}
                 <small>
-                  {f.quantity} {f.unit}
-                  {f.basis && ` · ${f.basis}`}
-                  {!!f.components?.length && ` · ${f.components.length} 种食材`}
+                  <Dots items={[`${f.quantity} ${f.unit}`, f.basis, !!f.components?.length && `${f.components.length} 种食材`]} />
                 </small>
               </span>
               <strong>
@@ -246,39 +244,40 @@ function LibraryPanel({
             </button>
           ))}
         </div>
-        {selected && (
-          <div className="portion">
-            <h3>{selected.name}</h3>
-            <Field label="食用份量">
-              <span className="k-inline">
-                <input type="number" inputMode="decimal" min="0.1" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-                {units.length > 1 ? (
-                  <select aria-label="单位" className="k-portion-unit" value={chosenUnit} onChange={(e) => {
-                    const q = convert(Number(quantity), chosenUnit, e.target.value, selected.units);
-                    setUnit(e.target.value);
-                    if (q !== null) setQuantity(String(r2(q)));
-                  }}>
-                    {units.map((u) => <option key={u}>{u}</option>)}
-                  </select>
-                ) : (
-                  <span className="k-portion-unit">{selected.unit}</span>
-                )}
-              </span>
-            </Field>
-            <div className="chips">
-              {[0.5, 1, 1.5, 2].map((v) => (
-                <button key={v} onClick={() => { setUnit(selected.unit); setQuantity(String(selected.quantity * v)); }}>
-                  {v} 份
-                </button>
-              ))}
-            </div>
-            <p>
-              {[selected.basis, selected.source].filter(Boolean).join(" · ")}
-            </p>
-            <strong>{ratio === null ? "无法换算" : round(selected.kcal * ratio) + " kcal"}</strong>
-          </div>
-        )}
       </div>
+      {/* Outside the scrolling list, so the chosen food's portion stays in view however long the list is. */}
+      {selected && (
+        <div className="portion">
+          <h3>{selected.name}</h3>
+          <Field label="食用份量">
+            <span className="k-inline">
+              <input type="number" inputMode="decimal" min="0.1" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+              {units.length > 1 ? (
+                <select aria-label="单位" className="k-portion-unit" value={chosenUnit} onChange={(e) => {
+                  const q = convert(Number(quantity), chosenUnit, e.target.value, selected.units);
+                  setUnit(e.target.value);
+                  if (q !== null) setQuantity(String(r2(q)));
+                }}>
+                  {units.map((u) => <option key={u}>{u}</option>)}
+                </select>
+              ) : (
+                <span className="k-portion-unit">{selected.unit}</span>
+              )}
+            </span>
+          </Field>
+          <div className="chips">
+            {[0.5, 1, 1.5, 2].map((v) => (
+              <button key={v} onClick={() => { setUnit(selected.unit); setQuantity(String(selected.quantity * v)); }}>
+                {v} 份
+              </button>
+            ))}
+          </div>
+          <p>
+            {[selected.basis, selected.source].filter(Boolean).join(" · ")}
+          </p>
+          <strong>{ratio === null ? "无法换算" : round(selected.kcal * ratio) + " kcal"}</strong>
+        </div>
+      )}
       <div className="food-save">
         <Button
           primary
