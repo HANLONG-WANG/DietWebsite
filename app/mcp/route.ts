@@ -37,7 +37,7 @@ const reviewFields = {
 };
 const weeklyInput = dailyReviewRequest.omit({ day: true }).extend({ week: date });
 const extraSchema = { type: "object", properties: Object.fromEntries(EXTRA_KEYS.map((k) => [k, number])), additionalProperties: false,
-  description: "标签或资料中读到的其他营养素，单位见食品库说明：糖质、糖类、膳食纤维、各脂肪酸、食盐相当量为 g；钠、钾、钙、铁、镁、锌、维生素 B1/B2/B6/C/E、烟酸、胆固醇、咖啡因为 mg；维生素 A/B12/D/K、叶酸为 µg。未读到的项省略，不要填 0。" };
+  description: "标签或资料中读到的其他营养素，单位见食品库说明：糖质、糖类、膳食纤维、饱和、反式和不饱和脂肪酸、食盐相当量为 g；EPA、DHA、钠、钾、钙、铁、镁、锌、铜、维生素 B1/B2/B6/C/E、烟酸、泛酸、胆固醇、咖啡因为 mg；硒、铬、维生素 A/B12/D/K、叶酸、生物素为 µg。未读到的项省略，不要填 0。" };
 const originSchema = { enum: ["自制", "食堂", "餐厅", "便利店", "超市熟食", "其他"] };
 const baseSchema = object({ quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number, protein: nutrient, fat: nutrient, carbs: nutrient, extra: extraSchema }, ["quantity", "unit", "kcal", "protein", "fat", "carbs"]);
 const componentSchema = object({
