@@ -14,6 +14,7 @@ import {
   exceeds,
   movements,
   newId,
+  normalizeUnit,
   nutritionOnly,
   r1,
   r2,
@@ -25,7 +26,7 @@ import {
 import { ExtraFields, NutritionStats, ORIGINS, Stepper, TempTag } from "./shared";
 import type { Draft, KitchenActions } from "./types";
 
-const stepFor = (unit: string) => (unit === "g" || unit === "ml" ? 10 : 1);
+const stepFor = (unit: string) => (unit === "克" || unit === "毫升" ? 10 : 1);
 
 export function componentFromFood(f: Food): Component {
   const base = { ...nutritionOnly(f), quantity: f.quantity, unit: f.unit };
@@ -145,7 +146,7 @@ export function CookPanel({
   function addBatch(batch: Batch) {
     const status = batchStatus(batch, moves.get(batch.id));
     const mode = status.gramsPerShare ? "gram" : batch.portions ? "portion" : "whole";
-    const unit = mode === "gram" ? "g" : mode === "portion" ? "份" : "整锅";
+    const unit = mode === "gram" ? "克" : mode === "portion" ? "份" : "整锅";
     const one = shareFor(batch, status, mode, 1)!;
     const quantity = mode === "gram" ? Math.min(100, r1(status.remainingWeight!)) : mode === "portion" ? 1 : r2(status.remaining);
     setRows([
@@ -247,7 +248,7 @@ export function CookPanel({
         ...total,
         name: name.trim(),
         quantity: weight ?? (entry ? entry.quantity : portions),
-        unit: weight ? "g" : entry ? entry.unit : "份",
+        unit: weight ? "克" : entry ? entry.unit : "份",
         basis: `自制 · ${n} 种食材`,
         source: "自制计算",
         origin,
@@ -728,7 +729,7 @@ function IngredientPicker({
 }
 
 function TempIngredient({ initialName, onAdd }: { initialName: string; onAdd: (c: Component) => void }) {
-  const [v, setV] = useState({ name: initialName, quantity: "", unit: "g", per: "100", kcal: "", protein: "", fat: "", carbs: "" });
+  const [v, setV] = useState({ name: initialName, quantity: "", unit: "克", per: "100", kcal: "", protein: "", fat: "", carbs: "" });
   const [extra, setExtra] = useState<Extra>({});
   const [error, setError] = useState("");
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
@@ -767,13 +768,14 @@ function TempIngredient({ initialName, onAdd }: { initialName: string; onAdd: (c
             kcal = Number(v.kcal);
           if (!v.name.trim() || !(quantity > 0) || !(per > 0) || v.kcal === "" || !(kcal >= 0) || !v.unit.trim())
             return setError("请填写名称、用量、单位、营养基准和热量");
+          const unit = normalizeUnit(v.unit.trim());
           onAdd({
             id: newId(),
             name: v.name.trim(),
             temp: true,
             quantity,
-            unit: v.unit.trim(),
-            base: { quantity: per, unit: v.unit.trim(), kcal, protein: opt(v.protein), fat: opt(v.fat), carbs: opt(v.carbs), ...(Object.keys(extra).length ? { extra } : {}) },
+            unit,
+            base: { quantity: per, unit, kcal, protein: opt(v.protein), fat: opt(v.fat), carbs: opt(v.carbs), ...(Object.keys(extra).length ? { extra } : {}) },
             amountSource: "entered",
           });
         }}

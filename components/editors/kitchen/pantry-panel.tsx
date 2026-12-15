@@ -27,7 +27,7 @@ export function remainingText(batch: Batch, status: BatchStatus) {
   const parts = [];
   if (batch.portions) parts.push(`剩 ${r2(status.remaining * batch.portions)} / ${batch.portions} 份`);
   else parts.push(`剩 ${Math.round(status.remaining * 100)}%`);
-  if (status.remainingWeight !== null) parts.push(`${Math.round(status.remainingWeight)} g`);
+  if (status.remainingWeight !== null) parts.push(`${Math.round(status.remainingWeight)} 克`);
   return parts.join(" · ");
 }
 
@@ -133,7 +133,7 @@ export function PantryPanel({
           </label>
           <span className="k-qty">
             <input id="take-amount" className="k-num wide" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
-            {{ portion: "份", gram: "g", whole: "% 或分数", remain: "% 或分数" }[activeMode]}
+            {{ portion: "份", gram: "克", whole: "% 或分数", remain: "% 或分数" }[activeMode]}
           </span>
         </div>
       )}
@@ -153,19 +153,19 @@ export function PantryPanel({
             actions.putBatch(batch, calibrated);
             const t: Take = { batch: batch.id, mode: "all", value: 0, share: status.remaining, at: new Date(Date.parse(at) + 1).toISOString() };
             actions.record(entryFromTake(calibrated, t, { ...status, gramsPerShare: grams / status.remaining, remainingWeight: grams }, meal));
-            actions.done(`已校准「${batch.name}」余量为 ${grams} g 并全部记入${MEALS[meal]}`);
+            actions.done(`已校准「${batch.name}」余量为 ${grams} 克并全部记入${MEALS[meal]}`);
           }}
           onAll={() => record(take(status.remaining, "all", 0), status, "（本批已吃完）")}
           onSplit={() => {
             const rest = share - status.remaining;
             actions.record(entryFromTake(batch, take(status.remaining, "all", 0), status, meal));
             const n = batchNutrition(batch, rest);
-            const unitText = activeMode === "gram" ? `${r1(rest * status.gramsPerShare!)} g` : batch.portions ? `${r2(rest * batch.portions)} 份` : `${r1(rest * 100)}%`;
+            const unitText = activeMode === "gram" ? `${r1(rest * status.gramsPerShare!)} 克` : batch.portions ? `${r2(rest * batch.portions)} 份` : `${r1(rest * 100)}%`;
             actions.record({
               ...n,
               name: `${batch.name}（超出储备部分）`,
               quantity: activeMode === "gram" ? r1(rest * status.gramsPerShare!) : batch.portions ? r2(rest * batch.portions) : r1(rest * 100),
-              unit: activeMode === "gram" ? "g" : batch.portions ? "份" : "%",
+              unit: activeMode === "gram" ? "克" : batch.portions ? "份" : "%",
               basis: `按「${batch.name}」单位营养估算 ${unitText}`,
               source: "自己估算",
               ...(batch.origin ? { origin: batch.origin } : {}),
@@ -195,7 +195,7 @@ export function PantryPanel({
             <h3>
               本次{" "}
               {batch.portions ? `${r2(share * batch.portions)} 份` : `${r1(share * 100)}%`}
-              {status.gramsPerShare ? ` · ${Math.round(share * status.gramsPerShare)} g` : ""}
+              {status.gramsPerShare ? ` · ${Math.round(share * status.gramsPerShare)} 克` : ""}
             </h3>
             <NutritionStats n={batchNutrition(batch, share)} />
             <ScaledComponents batch={batch} share={share} />
@@ -239,7 +239,7 @@ function Shortage({
   const [other, setOther] = useState(false);
   const left =
     grams !== null && status.remainingWeight !== null
-      ? `当前剩余 ${Math.round(status.remainingWeight)} g，本次填写 ${grams} g，相差 ${Math.round(grams - status.remainingWeight)} g。`
+      ? `当前剩余 ${Math.round(status.remainingWeight)} 克，本次填写 ${grams} 克，相差 ${Math.round(grams - status.remainingWeight)} 克。`
       : batch.portions
         ? `当前剩余 ${r2(status.remaining * batch.portions)} 份，本次 ${r2(share * batch.portions)} 份。`
         : `当前剩余 ${r1(status.remaining * 100)}%，本次 ${r1(share * 100)}%。`;
@@ -250,7 +250,7 @@ function Shortage({
       {grams !== null && (
         <button type="button" onClick={() => onCalibrate(grams)}>
           <b>校准剩余重量并全部吃完</b>
-          <small>只因水分变化时使用：剩余重量改为 {grams} g，剩余营养不变。</small>
+          <small>只因水分变化时使用：剩余重量改为 {grams} 克，剩余营养不变。</small>
         </button>
       )}
       <button type="button" onClick={() => document.getElementById("take-amount")?.focus()}>
@@ -314,7 +314,7 @@ function BatchHistory({ batch, status, state }: { batch: Batch; status: BatchSta
         .map((e) => (
           <div className="k-line" key={e.id}>
             <span>{e.at.slice(5, 10)} 校准剩余重量</span>
-            <span>{e.kind === "calibrate" && e.weight} g</span>
+            <span>{e.kind === "calibrate" && e.weight} 克</span>
           </div>
         ))}
       <p className="k-note">发现当初录错时，可以在「食品库 › 储备」中编辑这一批的制作记录。</p>

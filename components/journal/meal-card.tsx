@@ -103,13 +103,13 @@ export function MealCard({
                   <div className="food-row" key={e.id}>
                     <FoodThumb name={e.name} picture={entryPicture(e, s, photos.jobs)} />
                     <div className="food-info">
-                      <div className="food-title-line">
-                        <button className="food-name" onClick={() => foodModal(meal, e)}>{e.name}</button>
+                      <button className="food-name" onClick={() => foodModal(meal, e)}>{e.name}</button>
+                      <div className="food-meta">
                         <MealClock name={e.name} value={e.mealTime} readOnly={d.complete}
                           onSave={mealTime => updateDay(day => ({ ...day, entries: day.entries.map(item =>
                             item.id === e.id ? { ...item, mealTime } : item) }))} />
+                        <small>{Math.round(e.quantity * 10) / 10} {e.unit}{e.basis && ` · ${e.basis}`}</small>
                       </div>
-                      <small>{Math.round(e.quantity * 10) / 10} {e.unit} · {e.basis}</small>
                       {e.note && <small>{e.note}</small>}
                     </div>
                     <span>

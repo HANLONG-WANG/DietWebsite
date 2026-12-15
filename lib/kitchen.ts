@@ -16,10 +16,19 @@ export const r2 = (n: number) => Math.round(n * 100) / 100;
 
 // ---------- amounts and units ----------
 
+// Metric units are stored in Chinese, the spelling conversions understand; anything else is the food's own unit.
+const ALIASES: Record<string, string> = {
+  g: "克", G: "克", 公克: "克",
+  kg: "千克", KG: "千克", Kg: "千克", 公斤: "千克",
+  ml: "毫升", ML: "毫升", mL: "毫升", Ml: "毫升",
+  L: "升", l: "升", 公升: "升",
+};
+/** One spelling per metric unit, so "g" and "克" convert alike and read alike. */
+export const normalizeUnit = (unit: string) => ALIASES[unit] ?? unit;
+
 const BUILTIN: UnitConversion[] = [
-  { unit: "kg", amount: 1000, of: "g" },
-  { unit: "L", amount: 1000, of: "ml" },
-  { unit: "l", amount: 1000, of: "ml" },
+  { unit: "千克", amount: 1000, of: "克" },
+  { unit: "升", amount: 1000, of: "毫升" },
 ];
 
 /** Converts between units using the food's own conversions. Mass and volume never convert implicitly. */
@@ -29,8 +38,11 @@ export function convert(
   to: string,
   units: UnitConversion[] = [],
 ): number | null {
+  // Form fields check conversions before saving, so typed spellings are normalized here too.
+  from = normalizeUnit(from);
+  to = normalizeUnit(to);
   if (from === to) return quantity;
-  const table = [...units, ...BUILTIN];
+  const table = [...units.map((u) => ({ ...u, unit: normalizeUnit(u.unit), of: normalizeUnit(u.of) })), ...BUILTIN];
   const direct = (a: string, b: string) => {
     if (a === b) return 1;
     const hit = table.find((u) => u.unit === a && u.of === b);
@@ -238,10 +250,10 @@ export const exceeds = (share: number, status: BatchStatus) =>
 
 /** Display quantity for a take: grams when weighed, otherwise portions or percent. */
 export function takeQuantity(batch: Batch, take: Take, status: BatchStatus) {
-  if (take.mode === "gram") return { quantity: take.value, unit: "g" };
+  if (take.mode === "gram") return { quantity: take.value, unit: "克" };
   if (take.mode === "portion") return { quantity: take.value, unit: "份" };
   if (status.gramsPerShare)
-    return { quantity: r1(take.share * status.gramsPerShare), unit: "g" };
+    return { quantity: r1(take.share * status.gramsPerShare), unit: "克" };
   if (batch.portions) return { quantity: r2(take.share * batch.portions), unit: "份" };
   return { quantity: r1(take.share * 100), unit: "%" };
 }

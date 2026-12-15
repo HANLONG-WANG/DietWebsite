@@ -207,7 +207,7 @@
 /* The site's narrow-screen rule enlarges dialog paragraphs to 15px; the food dialogs use small notes instead. */
 .modal-body.food-editor p:not(.quiet) { font-size: 12px; }
 .modal-body.food-editor p.k-empty { font-size: 13px; }
-/* Inputs that sit inside a sentence ("每 100 g", "1 个 = 58 g") stay small and read as part of the text. */
+/* Inputs that sit inside a sentence ("每 100 克", "1 个 = 58 克") stay small and read as part of the text. */
 .modal .food-editor .k-basis input,
 .modal .food-editor .k-unit-row input {
   height: 28px;

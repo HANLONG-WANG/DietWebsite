@@ -598,7 +598,7 @@ svg {
   flex: 1;
   min-width: 0;
 }
-.food-title-line .food-name {
+.food-info > .food-name {
   display: block;
   font-size: var(--small-text, 12px);
 }
@@ -1674,7 +1674,7 @@ details a {
     min-width: 36px;
     min-height: 36px;
   }
-  .food-title-line .food-name {
+  .food-info > .food-name {
     font-size: var(--small-text, 11px);
   }
   .food-row small {
@@ -1891,7 +1891,7 @@ details a {
 .muted {
   color: #758168;
 }
-.food-title-line .food-name {
+.food-info > .food-name {
   font-size: 13px;
 }
 .food-row small {
@@ -1976,7 +1976,7 @@ details a {
   .mode-footer .text-button {
     font-size: var(--small-text, 10px);
   }
-  .food-title-line .food-name {
+  .food-info > .food-name {
     font-size: 13px;
   }
   .food-row small {
@@ -2175,10 +2175,11 @@ details a {
 }
 
 
-.food-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
-/* The clock's tap area makes the title line taller than its text; keep the detail line close to the name. */
-.food-title-line + small { margin-top: -3px; }
-.food-title-line .food-name { font-size: 14px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.food-info > .food-name { font-size: 14px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+/* The name keeps its own line; the meal time leads the detail line below it. */
+.food-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 2px; }
+/* Padding keeps the clock's tap area; matching negative margins keep it out of the layout, so the icon lines up with the name. */
+.food-meta .food-clock { min-height: 0; padding: 6px 4px; margin: -6px -4px; }
 .food-clock { display: inline-flex; align-items: center; gap: 3px; padding: 4px; min-height: 30px; color: var(--green); font-size: 12px; font-variant-numeric: tabular-nums; }
 .food-clock:hover, .food-clock:focus-visible { background: var(--soft); border-radius: 5px; }
 .food-group legend .food-clock { margin-left: 5px; }
@@ -2198,7 +2199,7 @@ details a {
 .photo-caption { min-width: 0; }
 @media (max-width: 700px) {
   .food-clock { min-width: 32px; min-height: 34px; }
-  .food-title-line .food-name { min-height: 34px; }
+  .food-info > .food-name { padding: 6px 0; margin: -6px 0; }
 }
 
 .chart-goal { font-size: 13px; color: var(--muted); text-align: right; margin: 4px 20px 0; }

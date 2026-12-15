@@ -123,7 +123,7 @@ export function LibraryPhotoEditor({ onSaved }: { onSaved: () => void }) {
         <textarea
           rows={2}
           maxLength={1000}
-          placeholder="例如：这是常用的酱油，按每 15 ml 建档"
+          placeholder="例如：这是常用的酱油，按每 15 毫升建档"
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />

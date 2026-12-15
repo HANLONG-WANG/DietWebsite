@@ -10,7 +10,7 @@ export type Nutrients = {
 export type Extra = import("./nutrients").Extra;
 /** Values for the stated quantity. `incomplete` lists nutrients whose value is only a known subtotal. */
 export type Nutrition = Nutrients & { extra?: Extra; incomplete?: string[] };
-/** 1 `unit` equals `amount` of `of`, e.g. 1 个 = 50 g. */
+/** 1 `unit` equals `amount` of `of`, e.g. 1 个 = 50 克. */
 export type UnitConversion = { unit: string; amount: number; of: string };
 export type Origin = "自制" | "食堂" | "餐厅" | "便利店" | "超市熟食" | "其他";
 export type AmountSource = "weighed" | "entered" | "package" | "official" | "ai";

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { feelingTags, scales } from "./feelings";
 import { EXTRA_KEYS } from "./nutrients";
+import { normalizeUnit } from "./kitchen";
 export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -22,7 +23,8 @@ const nutrition = z.object({
   extra: extra.optional(),
   incomplete: z.array(nutrientKey).max(40).optional(),
 });
-const unitName = z.string().trim().min(1).max(20);
+/** Every stored unit passes here, whichever path (form, recognition, import) wrote it. */
+const unitName = z.string().trim().min(1).max(20).transform(normalizeUnit);
 export const unitConversion = z.object({ unit: unitName, amount: z.number().positive().max(100000), of: unitName });
 export const origin = z.enum(["自制", "食堂", "餐厅", "便利店", "超市熟食", "其他"]);
 export const take = z.object({
@@ -61,7 +63,7 @@ const foodCore = nutrition.extend({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(120),
   quantity: z.number().positive().max(100000),
-  unit: z.string().min(1).max(20),
+  unit: unitName,
   basis: z.string().max(200),
   source: z.string().max(200),
   origin: origin.optional(),
@@ -323,7 +325,7 @@ export const reviewRequest = z.object({
 const PLACEHOLDER = /未明确|未知食材|未知成分|热量补差|补差|其他成分|未识别/;
 const agentBase = z.object({
   quantity: z.number().positive().max(100000),
-  unit: z.string().trim().min(1).max(20),
+  unit: unitName,
   kcal: n,
   protein: opt,
   fat: opt,
@@ -334,7 +336,7 @@ const agentBase = z.object({
 export const agentComponent = z.object({
   name: z.string().trim().min(1).max(120).refine((v) => !PLACEHOLDER.test(v), "食材名称不能是占位项"),
   quantity: z.number().positive().max(100000),
-  unit: z.string().trim().min(1).max(20),
+  unit: unitName,
   base: agentBase,
   foodId: z.string().max(100).optional(),
   amountSource: z.enum(["weighed", "entered", "package", "official", "ai"]).default("ai"),
@@ -371,7 +373,7 @@ export const libraryResult = z.object({
     name: z.string().trim().min(1).max(120),
     brand: z.string().trim().max(120).optional(),
     quantity: z.number().positive().max(100000),
-    unit: z.string().trim().min(1).max(20),
+    unit: unitName,
     kcal: n,
     protein: opt,
     fat: opt,

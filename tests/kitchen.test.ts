@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { batchStatus, componentsNutrition, convert, libraryLines, parseAmount, shareFor, sumNutrition, type Movement } from "../lib/kitchen";
 import type { Batch, Food } from "../lib/types";
+import { food } from "../lib/validation";
 
 const batch: Batch = {
   id: "rice", name: "米饭", date: "2026-12-14", createdAt: "2026-12-14T00:00:00Z",
@@ -41,8 +42,8 @@ test("缺项只给已知小计；钠与食盐相当量不重复累计；单位�
   assert.equal(sum.protein, 12);
   assert.deepEqual(sum.incomplete?.sort(), ["fat", "protein"]);
   assert.equal(Math.round(sum.extra!.salt! * 100) / 100, 3.54);
-  assert.equal(convert(2, "个", "g", [{ unit: "个", amount: 50, of: "g" }]), 100);
-  assert.equal(convert(15, "ml", "g"), null);
+  assert.equal(convert(2, "个", "克", [{ unit: "个", amount: 50, of: "克" }]), 100);
+  assert.equal(convert(15, "毫升", "克"), null);
 });
 
 import { correctBatch } from "../lib/kitchen";
@@ -51,7 +52,7 @@ import { makeDay } from "../lib/model";
 import type { Component, Entry } from "../lib/types";
 
 const line = (id: string, name: string, quantity: number, kcal: number): Component => ({
-  id, name, quantity, unit: "g", base: { quantity: 100, unit: "g", kcal, protein: null, fat: null, carbs: null },
+  id, name, quantity, unit: "克", base: { quantity: 100, unit: "克", kcal, protein: null, fat: null, carbs: null },
 });
 function journal(batch: Batch, entries: Entry[]) {
   const s = defaultState();
@@ -59,7 +60,7 @@ function journal(batch: Batch, entries: Entry[]) {
   return { ...s, batches: [batch], days: { [day.date]: day } };
 }
 const eaten = (id: string, take: Entry["take"]): Entry => ({
-  id, name: "米饭", quantity: 0, unit: "g", basis: "", source: "", kcal: 0, protein: null, fat: null, carbs: null, meal: "lunch", take,
+  id, name: "米饭", quantity: 0, unit: "克", basis: "", source: "", kcal: 0, protein: null, fat: null, carbs: null, meal: "lunch", take,
 });
 
 test("更正成品初始重量：按克取用的克数保留，营养重算；已记全日一并更正", () => {
@@ -97,9 +98,9 @@ import { recognizedLines } from "../lib/recognition-lines";
 import { agentComponent } from "../lib/validation";
 
 test("识别食材：库内营养一致才不算临时；重新识别保留用户修正的食材及位置", () => {
-  const rice = { id: "rice", name: "熟米饭", quantity: 100, unit: "g", basis: "", source: "", kcal: 156, protein: 2.5, fat: 0.3, carbs: 37.1 };
+  const rice = { id: "rice", name: "熟米饭", quantity: 100, unit: "克", basis: "", source: "", kcal: 156, protein: 2.5, fat: 0.3, carbs: 37.1 };
   const line = (name: string, kcal: number, foodId?: string) =>
-    agentComponent.parse({ name, quantity: 200, unit: "g", base: { quantity: 100, unit: "g", kcal, protein: 2.5, fat: 0.3, carbs: 37.1 }, ...(foodId ? { foodId } : {}) });
+    agentComponent.parse({ name, quantity: 200, unit: "克", base: { quantity: 100, unit: "克", kcal, protein: 2.5, fat: 0.3, carbs: 37.1 }, ...(foodId ? { foodId } : {}) });
   const first = recognizedLines([line("米饭", 156, "rice"), line("米饭B", 145, "rice"), line("鸡肉", 190)], [rice], "e");
   assert.deepEqual(first.map((c) => [c.temp ?? false, c.nutritionSource]), [[false, "library"], [true, "ai"], [true, "ai"]]);
   const corrected = first.map((c) => (c.name === "米饭B" ? { ...c, quantity: 150, edited: true } : c));
@@ -150,12 +151,23 @@ test("从食品库记录成品时，食材按食用量与基准量的比例分�
     id: "bento", name: "鸡肉便当", quantity: 1, unit: "盒", basis: "每 1 盒", source: "包装", kind: "dish",
     kcal: 620, protein: null, fat: null, carbs: null, method: "label",
     components: [
-      { id: "a", name: "米饭", quantity: 220, unit: "g", base: { quantity: 100, unit: "g", kcal: 145, protein: null, fat: null, carbs: null } },
-      { id: "b", name: "食用油", quantity: 5, unit: "g", base: { quantity: 100, unit: "g", kcal: 900, protein: null, fat: null, carbs: null } },
+      { id: "a", name: "米饭", quantity: 220, unit: "克", base: { quantity: 100, unit: "克", kcal: 145, protein: null, fat: null, carbs: null } },
+      { id: "b", name: "食用油", quantity: 5, unit: "克", base: { quantity: 100, unit: "克", kcal: 900, protein: null, fat: null, carbs: null } },
     ],
   };
   const half = libraryLines(bento, 0.5);
   assert.deepEqual(half.map((c) => c.quantity), [110, 2.5]);
   assert.ok(half.every((c, i) => c.id !== bento.components![i].id));
   assert.equal(Math.round(componentsNutrition(half)!.kcal), Math.round((319 + 45) / 2));
+});
+
+test("写入时把 g、ml 等写法统一成中文单位，换算照常", () => {
+  const f = food.parse({
+    id: "milk", name: "森永 北海道奶粉", quantity: 30, unit: "g", basis: "", source: "包装标示",
+    kcal: 107, protein: null, fat: null, carbs: null, units: [{ unit: "袋", amount: 30, of: "G" }],
+  });
+  assert.equal(f.unit, "克");
+  assert.deepEqual(f.units, [{ unit: "袋", amount: 30, of: "克" }]);
+  assert.equal(convert(2, "袋", "千克", f.units), 0.06);
+  assert.equal(convert(250, "mL", "升"), 0.25);
 });

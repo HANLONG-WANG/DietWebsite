@@ -32,7 +32,7 @@ const md = (date: string) => date.slice(5).replace("-", "/");
 const amount = (batch: Batch, share: number, status?: BatchStatus) =>
   [
     batch.portions ? `${r2(share * batch.portions)} 份` : `${r1(share * 100)}%`,
-    status?.gramsPerShare ? `${Math.round(share * status.gramsPerShare)} g` : "",
+    status?.gramsPerShare ? `${Math.round(share * status.gramsPerShare)} 克` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -184,7 +184,7 @@ function BatchDetail({
   return (
     <div className="k-lib-form">
       <p className="k-note">
-        {batch.date} 制作 · {batch.portions ?? "—"} 份 · {batch.weight ? `成品 ${batch.weight} g` : "未称重"} · {batch.origin ?? "自制"}
+        {batch.date} 制作 · {batch.portions ?? "—"} 份 · {batch.weight ? `成品 ${batch.weight} 克` : "未称重"} · {batch.origin ?? "自制"}
       </p>
       <div className="k-panel">
         <div className="k-line">
@@ -254,7 +254,7 @@ function describeChange(before: BatchRevision["before"], after: BatchRevision["b
   }
   for (const c of before.components) if (!after.components.some((x) => key(x) === key(c))) parts.push(`去掉${c.name}`);
   if (before.portions !== after.portions) parts.push(`份数 ${before.portions ?? "—"} → ${after.portions ?? "—"}`);
-  if (before.weight !== after.weight) parts.push(`成品 ${before.weight ?? "未称"} → ${after.weight ?? "未称"} g`);
+  if (before.weight !== after.weight) parts.push(`成品 ${before.weight ?? "未称"} → ${after.weight ?? "未称"} 克`);
   if (before.name !== after.name) parts.push(`名称「${before.name}」→「${after.name}」`);
   return parts.join("；");
 }
@@ -269,7 +269,7 @@ function History({ state, batch, moves }: { state: State; batch: Batch; moves: M
       value: `${TAKE_MODES[m.take.mode]} · ${amount(batch, m.take.share, batchStatus(batch, moves, { at: m.take.at }))}`,
     })),
     ...batch.events.flatMap((e) =>
-      e.kind === "calibrate" ? [{ at: e.at, label: `${md(e.at.slice(0, 10))} 校准剩余重量`, value: `${e.weight} g` }] : [],
+      e.kind === "calibrate" ? [{ at: e.at, label: `${md(e.at.slice(0, 10))} 校准剩余重量`, value: `${e.weight} 克` }] : [],
     ),
     ...(batch.revisions ?? []).map((r, i, all) => {
       const next = all[i + 1]?.before ?? batch;
@@ -409,14 +409,14 @@ function Calibrate({ batch, status, back, save }: { batch: Batch; status: BatchS
   return (
     <div className="k-lib-form">
       <p className="k-note">
-        当前记录{status.remainingWeight !== null ? `剩余 ${Math.round(status.remainingWeight)} g` : "没有称重"}，对应 {Math.round(batch.kcal * status.remaining)} kcal。称一下现在的实际重量：剩余营养不变，以后按克取用时按新重量换算，已经吃掉的部分不受影响。
+        当前记录{status.remainingWeight !== null ? `剩余 ${Math.round(status.remainingWeight)} 克` : "没有称重"}，对应 {Math.round(batch.kcal * status.remaining)} kcal。称一下现在的实际重量：剩余营养不变，以后按克取用时按新重量换算，已经吃掉的部分不受影响。
       </p>
       <div className="k-basis">
         <span>现在重</span>
         <input aria-label="剩余重量" inputMode="decimal" className="k-num" value={text} onChange={(e) => setText(e.target.value)} />
         <span>g</span>
       </div>
-      {grams > 0 && <p className="k-note">校准后每 100 g 约 {Math.round((batch.kcal * status.remaining * 100) / grams)} kcal。</p>}
+      {grams > 0 && <p className="k-note">校准后每 100 克约 {Math.round((batch.kcal * status.remaining * 100) / grams)} kcal。</p>}
       <div className="k-batch-actions">
         <button type="button" className="button" onClick={back}>
           返回
@@ -475,7 +475,7 @@ function RemoveForm({
       {mode !== "all" && (
         <div className="k-basis">
           <input aria-label="数量" className="k-num" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
-          <span>{{ portion: "份", gram: "g", whole: "% 或分数（整锅）", remain: "% 或分数（剩余）", all: "" }[mode]}</span>
+          <span>{{ portion: "份", gram: "克", whole: "% 或分数（整锅）", remain: "% 或分数（剩余）", all: "" }[mode]}</span>
         </div>
       )}
       <input aria-label="备注" placeholder="备注（选填），例如：分给室友" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />

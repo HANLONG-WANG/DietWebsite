@@ -69,13 +69,13 @@ const tools = [
   { name: "list_pending_food", description: "分页读取本人所有日期的待识别食品，用 next 作为 after 继续，直到 next 为空。purpose=library 为食品库建档任务；reprocess=true 为补充资料后的重新识别。", inputSchema: object({ after: uuid }, []) },
   { name: "get_food_photo_job", description: "读取任务状态、原日期、餐次、备注、分组、用途、补充资料及照片数量。重新识别任务还返回 existing（原有记录及用户已修正的食材）。", inputSchema: object({ id: uuid }) },
   { name: "list_food_library", description: "读取本人食品库：条目 id、营养基准、营养值、其他营养素、换算单位和配料表。识别前读一次，用于关联食材和比对营养。", inputSchema: object({}) },
-  { name: "complete_library_recognition", description: "按建档任务编号把包装或料理资料存入食品库，不产生摄入、不占日期餐次。按包装标注的基准填写营养（如每 15 ml、每 1 袋）。成品和料理附上每个基准量的食材明细，并选一张照片作封面。", inputSchema: object({
+  { name: "complete_library_recognition", description: "按建档任务编号把包装或料理资料存入食品库，不产生摄入、不占日期餐次。按包装标注的基准填写营养（如每 15 毫升、每 1 袋）。成品和料理附上每个基准量的食材明细，并选一张照片作封面。", inputSchema: object({
     id: uuid, food: object({
       kind: { enum: ["ingredient", "dish"], description: "ingredient 为可作配料的食材或调味品，dish 为成品或料理。" },
       name: { ...string, description: "照抄包装或菜单上的原文名称，保持原语言，不翻译、不附加中文译名；没有文字时再自行命名。" },
       brand: { ...string, description: "品牌原文，保持原语言。" }, quantity: { type: "number", exclusiveMinimum: 0 }, unit: string, kcal: number,
       protein: nutrient, fat: nutrient, carbs: nutrient, extra: extraSchema,
-      units: { type: "array", maxItems: 20, items: object({ unit: string, amount: { type: "number", exclusiveMinimum: 0 }, of: string }), description: "有依据的换算，如 1 袋 = 30 g、1 个 = 58 g。质量与体积之间仅在有该食品依据时填写。" },
+      units: { type: "array", maxItems: 20, items: object({ unit: string, amount: { type: "number", exclusiveMinimum: 0 }, of: string }), description: "有依据的换算，如 1 袋 = 30 克、1 个 = 58 克。质量与体积之间仅在有该食品依据时填写。" },
       rawMaterials: { ...string, description: "配料表原文。" }, rawState: { enum: ["生", "熟"] }, processing: { enum: ["未加工", "轻加工", "加工食品", "超加工食品"] },
       origin: originSchema, source: { ...string, description: "数据来源，如包装背面营养成分表、厂商官网。" },
       basis: { ...string, description: "仅在基准需要说明时填写，如可食部、沥干后。" },

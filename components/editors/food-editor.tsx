@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import type { Entry, Extra, Food, Meal, Origin, State, Take } from "@/lib/types";
 import { MEALS } from "@/lib/data";
-import { convert, libraryLines, nutritionOnly, r2, scaleNutrition } from "@/lib/kitchen";
+import { convert, libraryLines, normalizeUnit, nutritionOnly, r2, scaleNutrition } from "@/lib/kitchen";
 import { FoodThumb, foodPicture } from "@/components/ui-kit/food-thumb";
 import { round } from "@/lib/model";
 import { Button, Field } from "@/components/ui-kit/primitives";
@@ -234,7 +234,8 @@ function LibraryPanel({
               <span>
                 {f.name}
                 <small>
-                  {f.quantity} {f.unit} · {f.basis}
+                  {f.quantity} {f.unit}
+                  {f.basis && ` · ${f.basis}`}
                   {!!f.components?.length && ` · ${f.components.length} 种食材`}
                 </small>
               </span>
@@ -272,7 +273,7 @@ function LibraryPanel({
               ))}
             </div>
             <p>
-              {selected.basis} · {selected.source}
+              {[selected.basis, selected.source].filter(Boolean).join(" · ")}
             </p>
             <strong>{ratio === null ? "无法换算" : round(selected.kcal * ratio) + " kcal"}</strong>
           </div>
@@ -331,12 +332,13 @@ export function ManualForm({
       id: entry?.id ?? crypto.randomUUID(),
       name: String(f.get("name")),
       quantity: Number(f.get("quantity")),
-      unit: String(f.get("unit")),
+      unit: normalizeUnit(String(f.get("unit")).trim()),
       kcal: Number(f.get("kcal")),
       protein: value("protein"),
       fat: value("fat"),
       carbs: value("carbs"),
-      basis: String(f.get("basis")),
+      // Not asked here: an edited entry keeps the basis its own entry path wrote.
+      basis: entry?.basis ?? "",
       source: String(f.get("source")),
       ...(Object.keys(extra).length ? { extra } : {}),
       ...(origin ? { origin: origin as Origin } : {}),
@@ -371,9 +373,6 @@ export function ManualForm({
         </div>
         <ExtraFields value={extra} onChange={setExtra} />
         <div className="form-grid">
-          <Field label="称量方式">
-            <input name="basis" defaultValue={entry?.basis ?? "按食用份量"} placeholder="熟重／生重／去皮后净重" />
-          </Field>
           <Field label="热量来源">
             <select name="source" defaultValue={entry?.source ?? "包装标示"}>
               {[...new Set(["包装标示", "食堂标示", "自己估算", entry?.source ?? ""])].filter(Boolean).map((v) => (
@@ -381,15 +380,15 @@ export function ManualForm({
               ))}
             </select>
           </Field>
+          <Field label="食物来源（可留空）">
+            <select name="origin" defaultValue={entry?.origin ?? ""}>
+              <option value="">未填写</option>
+              {ORIGINS.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </select>
+          </Field>
         </div>
-        <Field label="食物来源（可留空）">
-          <select name="origin" defaultValue={entry?.origin ?? ""}>
-            <option value="">未填写</option>
-            {ORIGINS.map((o) => (
-              <option key={o}>{o}</option>
-            ))}
-          </select>
-        </Field>
         {allowFavorite && (
           <label className="checkbox">
             <input type="checkbox" name="favorite" />

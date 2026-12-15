@@ -4,7 +4,7 @@ import { ImagePlus, Images, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Extra, Food, Origin, UnitConversion } from "@/lib/types";
 import { COOKING, PROCESSING } from "@/lib/food-attributes";
-import { convert } from "@/lib/kitchen";
+import { convert, normalizeUnit } from "@/lib/kitchen";
 import { Button, Field } from "@/components/ui-kit/primitives";
 import { ExtraFields, ORIGINS } from "./kitchen/shared";
 import { FoodComponents } from "./kitchen/components-view";
@@ -43,7 +43,7 @@ function draftOf(f: Partial<Food> | undefined, kind: Draft["kind"]): Draft {
     name: f?.name ?? "",
     brand: f?.brand ?? "",
     quantity: str(f?.quantity ?? 100),
-    unit: f?.unit ?? "g",
+    unit: f?.unit ?? "克",
     kcal: str(f?.kcal),
     protein: str(f?.protein),
     fat: str(f?.fat),
@@ -105,9 +105,10 @@ export function LibraryFoodForm({
     for (const u of d.units) {
       if (!u.unit.trim() && !u.amount.trim()) continue;
       const amount = Number(u.amount);
-      if (!u.unit.trim() || !u.of.trim() || !(amount > 0)) return setError("换算单位需要填写完整，例如 1 个 = 50 g");
-      units.push({ unit: u.unit.trim(), amount, of: u.of.trim() });
+      if (!u.unit.trim() || !u.of.trim() || !(amount > 0)) return setError("换算单位需要填写完整，例如 1 个 = 50 克");
+      units.push({ unit: normalizeUnit(u.unit.trim()), amount, of: normalizeUnit(u.of.trim()) });
     }
+    const unit = normalizeUnit(d.unit.trim());
     const opt = <T,>(k: string, v: T | "" | undefined) => (v === "" || v === undefined ? {} : { [k]: v });
     const after: Food = {
       ...(food?.recipe ? { recipe: food.recipe } : {}),
@@ -119,12 +120,12 @@ export function LibraryFoodForm({
       kind: d.kind,
       name: d.name.trim(),
       quantity,
-      unit: d.unit.trim(),
+      unit,
       kcal,
       protein: pfc[0],
       fat: pfc[1],
       carbs: pfc[2],
-      basis: d.basis.trim() || `每 ${quantity} ${d.unit.trim()}`,
+      basis: d.basis.trim() || `每 ${quantity} ${unit}`,
       source: d.source,
       ...(Object.keys(d.extra).length ? { extra: d.extra } : {}),
       ...(units.length ? { units } : {}),
@@ -174,7 +175,7 @@ export function LibraryFoodForm({
         <input aria-label="基准数量" inputMode="decimal" className="k-num" disabled={lockBasis} {...text("quantity")} />
         <input aria-label="基准单位" className="k-unit-input" disabled={lockBasis} {...text("unit")} />
         <span className="quiet">
-          {lockBasis ? "食材明细按这个基准量记录，基准不能修改" : "按包装标注的基准填写，例如每 100 g、每 15 ml、每 1 袋"}
+          {lockBasis ? "食材明细按这个基准量记录，基准不能修改" : "按包装标注的基准填写，例如每 100 克、每 15 毫升、每 1 袋"}
         </span>
       </div>
       <div className="form-grid four">
@@ -206,7 +207,7 @@ export function LibraryFoodForm({
       </div>
 
       <h3 className="k-form-h">单位换算</h3>
-      <p className="k-note">记录时可以按这些单位填写。质量和体积之间需要按这种食材的依据换算，例如酱油 1 ml ≈ 1.15 g。</p>
+      <p className="k-note">记录时可以按这些单位填写。质量和体积之间需要按这种食材的依据换算，例如酱油 1 毫升 ≈ 1.15 克。</p>
       {d.units.map((u, i) => {
         const ok = Number(u.amount) > 0 && convert(1, u.unit, d.unit, d.units.map((x) => ({ ...x, amount: Number(x.amount) || 1 }))) !== null;
         return (
@@ -298,7 +299,7 @@ export function LibraryFoodForm({
           <div className="k-line">
             <h3>食谱</h3>
             <small>
-              {recipe.components.length} 种食材 · {recipe.portions ?? 1} 份{recipe.weight ? ` · ${recipe.weight} g` : ""}
+              {recipe.components.length} 种食材 · {recipe.portions ?? 1} 份{recipe.weight ? ` · ${recipe.weight} 克` : ""}
             </small>
           </div>
           <p className="k-note">上面的营养是每份的值，由食谱计算。修改食谱后会重新计算。</p>
