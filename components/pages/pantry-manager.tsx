@@ -25,7 +25,7 @@ import { useDialogs } from "@/components/ui-kit/dialogs";
 import { NutritionStats } from "@/components/editors/kitchen/shared";
 import { ScaledComponents } from "@/components/editors/kitchen/components-view";
 import { CookPanel } from "@/components/editors/kitchen/cook-panel";
-import { remainingText } from "@/components/editors/kitchen/pantry-panel";
+import { remainingText, TAKE_DEFAULTS } from "@/components/editors/kitchen/pantry-panel";
 import type { KitchenActions } from "@/components/editors/kitchen/types";
 
 const md = (date: string) => date.slice(5).replace("-", "/");
@@ -467,7 +467,7 @@ function RemoveForm({
       <p className="k-note">不计入你的摄入，只从储备中扣除。</p>
       <div className="k-chips">
         {(Object.keys(TAKE_MODES) as Take["mode"][]).filter(usable).map((m) => (
-          <button type="button" key={m} className={mode === m ? "on" : ""} onClick={() => { setMode(m); setText({ portion: "1", gram: "100", whole: "25%", remain: "50%", all: "" }[m]); }}>
+          <button type="button" key={m} className={mode === m ? "on" : ""} onClick={() => { setMode(m); setText(TAKE_DEFAULTS[m]); }}>
             {m === "all" ? "全部" : TAKE_MODES[m]}
           </button>
         ))}
@@ -475,7 +475,7 @@ function RemoveForm({
       {mode !== "all" && (
         <div className="k-basis">
           <input aria-label="数量" className="k-num" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
-          <span>{{ portion: "份", gram: "克", whole: "% 或分数（整锅）", remain: "% 或分数（剩余）", all: "" }[mode]}</span>
+          <span>{{ portion: "份", gram: "克", whole: "分数或小数（整锅）", remain: "分数或小数（剩余）", all: "" }[mode]}</span>
         </div>
       )}
       <input aria-label="备注" placeholder="备注（选填），例如：分给室友" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />

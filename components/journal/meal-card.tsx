@@ -108,7 +108,7 @@ export function MealCard({
                         <MealClock name={e.name} value={e.mealTime} readOnly={d.complete}
                           onSave={mealTime => updateDay(day => ({ ...day, entries: day.entries.map(item =>
                             item.id === e.id ? { ...item, mealTime } : item) }))} />
-                        <small>{Math.round(e.quantity * 10) / 10} {e.unit}{e.basis && ` · ${e.basis}`}</small>
+                        <small>{Math.round(e.quantity * 100) / 100} {e.unit}{e.basis && ` · ${e.basis}`}</small>
                       </div>
                       {e.note && <small>{e.note}</small>}
                     </div>

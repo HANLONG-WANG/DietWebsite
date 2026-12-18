@@ -99,6 +99,7 @@ export const batch = nutrition.extend({
   createdAt: z.string().max(40),
   origin: origin.optional(),
   recipeId: z.string().max(100).optional(),
+  cover: coverId.optional(),
   components: z.array(component).max(100),
   portions: z.number().positive().max(1000).nullable(),
   weight: z.number().positive().max(100000).nullable(),
@@ -137,6 +138,7 @@ export const mealTime = z.object({ time: clockTime, source: z.enum(["manual", "r
 export const entry = foodCore.extend({
   meal: mealSchema,
   foodId: z.string().max(100).optional(),
+  cover: coverId.optional(),
   components: z.array(component).max(100).optional(),
   take: take.optional(),
   recognition: recognition.optional(),

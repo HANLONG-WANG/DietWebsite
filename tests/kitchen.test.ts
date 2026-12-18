@@ -31,7 +31,8 @@ test("份数、整锅比例和剩余比例的基准不同", () => {
   assert.equal(shareFor(batch, s, "remain", 0.25), 0.125);
   assert.equal(shareFor(batch, s, "all", 0), 0.5);
   assert.equal(parseAmount("1/3", true)! * 3, 1);
-  assert.equal(parseAmount("25%", true), 0.25);
+  assert.equal(parseAmount("0.25", true), 0.25);
+  assert.equal(parseAmount("25", true), null);
 });
 
 test("缺项只给已知小计；钠与食盐相当量不重复累计；单位按食材换算", () => {

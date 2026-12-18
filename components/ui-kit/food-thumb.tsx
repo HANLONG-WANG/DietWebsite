@@ -5,19 +5,23 @@ import { useLightbox } from "./lightbox";
 export const coverUrl = (id: string) => `/api/food-covers?id=${id}`;
 type Picture = { src: string; images: string[] };
 
-/** The library food or recipe an entry came from, directly or through the batch it was taken from. */
-function sourceFood(entry: Entry, state: Pick<State, "foods" | "batches">): Food | undefined {
-  const id = entry.foodId ?? (entry.take && state.batches?.find((b) => b.id === entry.take!.batch)?.recipeId);
-  return id ? state.foods.find((f) => f.id === id) : undefined;
+/**
+ * The cover of an entry: its own photo, else the photo of the batch it was taken from, else the cover of the
+ * library food or recipe it came from (directly or through that batch).
+ */
+function entryCover(entry: Entry, state: Pick<State, "foods" | "batches">): string | undefined {
+  const batch = entry.take && state.batches?.find((b) => b.id === entry.take!.batch);
+  const id = entry.foodId ?? batch?.recipeId;
+  return entry.cover ?? batch?.cover ?? (id ? state.foods.find((f) => f.id === id)?.cover : undefined);
 }
 
-/** What to show beside a journal entry: its library cover, else the photos it was recognized from. */
+/** What to show beside a journal entry: its cover, else the photos it was recognized from. */
 export function entryPicture(
   entry: Entry,
   state: Pick<State, "foods" | "batches">,
   jobs: { id: string; images: string[] }[],
 ): Picture | null {
-  const cover = sourceFood(entry, state)?.cover;
+  const cover = entryCover(entry, state);
   if (cover) return { src: coverUrl(cover), images: [coverUrl(cover)] };
   const job = entry.id.startsWith("photo-") && jobs.find((j) => entry.id.startsWith(`photo-${j.id}-`));
   return job && job.images.length ? { src: job.images[0], images: job.images } : null;

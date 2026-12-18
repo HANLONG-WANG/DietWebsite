@@ -1,16 +1,13 @@
 "use client";
-import { useRef, useState } from "react";
-import { ImagePlus, Images, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { useState } from "react";
+import { Trash2 } from "lucide-react";
 import type { Extra, Food, Origin, UnitConversion } from "@/lib/types";
 import { COOKING, PROCESSING } from "@/lib/food-attributes";
 import { convert, normalizeUnit } from "@/lib/kitchen";
 import { Button, Field } from "@/components/ui-kit/primitives";
 import { ExtraFields, ORIGINS } from "./kitchen/shared";
 import { FoodComponents } from "./kitchen/components-view";
-import { FoodThumb, coverUrl } from "@/components/ui-kit/food-thumb";
-import { coverFile, uploadCovers } from "@/lib/client/covers";
-import { preparePhoto } from "@/lib/prepare-photo";
+import { CoverPicker } from "./cover-picker";
 
 type Draft = {
   kind: "ingredient" | "dish";
@@ -337,97 +334,6 @@ export function LibraryFoodForm({
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-/** The cover shown in lists and the journal: upload one, or take one of the photos the entry was built from. */
-function CoverPicker({
-  name,
-  value,
-  jobId,
-  editing,
-  onChange,
-}: {
-  name: string;
-  value: string;
-  jobId?: string;
-  editing: boolean;
-  onChange: (cover: string) => void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [photos, setPhotos] = useState<string[] | null>(null);
-  const picture = value ? { src: coverUrl(value), images: [coverUrl(value)] } : null;
-  async function use(source: () => Promise<Blob>) {
-    setBusy(true);
-    try {
-      const [id] = await uploadCovers([await coverFile(await source())]);
-      onChange(id);
-      setPhotos(null);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "封面上传失败，请重试");
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function showPhotos() {
-    if (photos) return setPhotos(null);
-    const res = await fetch(`/api/food-photos?id=${jobId}`, { cache: "no-store" });
-    if (!res.ok) return toast.error("建档照片读取失败");
-    setPhotos(((await res.json()) as { images: string[] }).images);
-  }
-  return (
-    <div className="k-cover">
-      <FoodThumb name={name} picture={picture} />
-      <div className="k-cover-side">
-        <b>封面</b>
-        {editing ? (
-          <div className="k-cover-actions">
-            <button type="button" className="k-link green" disabled={busy} onClick={() => input.current?.click()}>
-              <ImagePlus size={14} /> {busy ? "处理中…" : value ? "换一张" : "上传照片"}
-            </button>
-            {jobId && (
-              <button type="button" className="k-link green" disabled={busy} onClick={() => void showPhotos()}>
-                <Images size={14} /> 从建档照片选
-              </button>
-            )}
-            {value && (
-              <button type="button" className="k-link" disabled={busy} onClick={() => onChange("")}>
-                移除
-              </button>
-            )}
-          </div>
-        ) : (
-          <small className="quiet">{value ? "点图片可放大查看" : "还没有封面，点「编辑」后可以添加"}</small>
-        )}
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void use(() => preparePhoto(file));
-          }}
-        />
-      </div>
-      {editing && photos && (
-        <div className="k-cover-photos">
-          {photos.map((src, i) => (
-            <button
-              type="button"
-              key={src}
-              disabled={busy}
-              aria-label={`用第 ${i + 1} 张作封面`}
-              onClick={() => void use(() => fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(Error("照片读取失败")))))}
-            >
-              <img src={src} alt="" loading="lazy" />
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

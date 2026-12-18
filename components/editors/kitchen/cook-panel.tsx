@@ -24,6 +24,7 @@ import {
   NUTRITION_SOURCES,
 } from "@/lib/kitchen";
 import { ExtraFields, NutritionStats, ORIGINS, Stepper, TempTag } from "./shared";
+import { CoverPicker } from "../cover-picker";
 import type { Draft, KitchenActions } from "./types";
 
 const stepFor = (unit: string) => (unit === "克" || unit === "毫升" ? 10 : 1);
@@ -103,6 +104,8 @@ export function CookPanel({
     editBatch ? editBatch.weight : entry ? null : (recipe?.recipe?.weight ?? null),
   );
   const [eat, setEat] = useState(entry ? 1 : 1);
+  // This meal's own photo; a recipe shows its cover until one is chosen.
+  const [cover, setCover] = useState(editBatch?.cover ?? entry?.cover ?? editRecipe?.cover ?? "");
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [saveRecipe, setSaveRecipe] = useState<"none" | "update" | "new">("none");
@@ -181,6 +184,7 @@ export function CookPanel({
         source: "自制计算",
         kind: "dish",
         origin,
+        cover: cover || undefined,
         recipe: { components: rows.map(recipeLine), portions, weight },
       });
       actions.done(`已保存食谱「${name.trim()}」`);
@@ -197,7 +201,7 @@ export function CookPanel({
         return setError(`「${c.name}」的储备余量不足`);
     }
     if (editBatch) {
-      onBatchEdited?.({ ...editBatch, ...nutritionOnly(total), name: name.trim(), origin, components, portions, weight });
+      onBatchEdited?.({ ...editBatch, ...nutritionOnly(total), name: name.trim(), origin, components, portions, weight, cover: cover || undefined });
       return;
     }
     if (saveRecipe !== "none") {
@@ -216,6 +220,8 @@ export function CookPanel({
         origin,
         recipe: { components: lines, portions, weight },
       };
+      // The meal's photo becomes the cover of a new recipe, or of an updated one that has none yet.
+      if (cover && !after.cover) after.cover = cover;
       actions.putFood(saveRecipe === "update" ? (loaded ?? null) : null, after);
     }
     const n = rows.length;
@@ -238,6 +244,7 @@ export function CookPanel({
         source: entry.source,
         ...(entry.origin || renamed ? { origin } : {}),
         components: marked,
+        ...(cover ? { cover } : {}),
         recognition: { ...r, ...(renamed || r.userEdited ? { userEdited: true } : {}) },
       });
       actions.done();
@@ -253,7 +260,8 @@ export function CookPanel({
         source: "自制计算",
         origin,
         components,
-        // Cooked from a recipe: the journal shows the recipe's cover.
+        ...(cover ? { cover } : {}),
+        // Cooked from a recipe: without a photo of its own, the journal shows the recipe's cover.
         ...(!entry && loaded ? { foodId: loaded.id } : {}),
       };
       actions.record(draft);
@@ -268,6 +276,7 @@ export function CookPanel({
       createdAt: at,
       origin,
       ...(recipeId ? { recipeId } : {}),
+      ...(cover ? { cover } : {}),
       components,
       portions,
       weight,
@@ -286,6 +295,9 @@ export function CookPanel({
   }
 
   const stock = batchList(state).filter((x) => x.status.remaining > 1e-6);
+  // The library recipe this cooking comes from; its cover stands in until the meal has a photo of its own.
+  const sourceId = editBatch ? editBatch.recipeId : entry ? entry.foodId : editRecipe ? undefined : recipeId;
+  const sourceCover = sourceId ? state.foods.find((f) => f.id === sourceId)?.cover : undefined;
   return (
     <div className="k-cook">
       {!entry && !recipeMode && (
@@ -317,6 +329,16 @@ export function CookPanel({
           ))}
         </select>
       </div>
+      {!libraryDish && !entry?.recognition && (
+        <CoverPicker
+          name={name || "食"}
+          value={cover}
+          label={editRecipe ? "封面" : "照片"}
+          fallback={sourceCover}
+          fallbackNote="未上传时显示食谱封面"
+          onChange={setCover}
+        />
+      )}
       <div className="k-panel">
         <div className="k-line">
           <h3>{entry?.recognition && entry.recognition.method !== "estimate" ? "食材推算合计" : entry ? "这份的营养" : batchMode ? "更正后的整锅营养" : recipeMode ? "按食谱做一锅" : "整锅营养"}</h3>
@@ -365,7 +387,7 @@ export function CookPanel({
           <div className="k-pair">
             <b>平均分成</b>
             <span className="k-qty">
-              <Stepper value={portions} step={1} min={0.1} label="平均份数" onChange={(v) => { if (v > 0) { setPortions(v); setEat(Math.min(eat, v)); } }} />
+              <Stepper value={portions} step={1} min={1} label="平均份数" onChange={(v) => { setPortions(v); setEat(Math.min(eat, v)); }} />
               份
             </span>
           </div>

@@ -261,6 +261,7 @@
 .k-cover-photos { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
 .k-cover-photos button { padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; }
 .k-cover-photos button:hover { border-color: #9fbf86; }
+.k-cook > .k-cover { margin-top: 12px; }
 .k-cover-photos img { display: block; width: 64px; height: 64px; object-fit: cover; border-radius: 6px; }
 
 .k-page-tabs { margin-bottom: 18px; }

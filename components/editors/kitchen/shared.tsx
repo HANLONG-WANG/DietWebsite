@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import type { Extra, Nutrition } from "@/lib/types";
 import { EXTRA_NUTRIENTS, nutrientInfo, type ExtraKey } from "@/lib/nutrients";
-import { r1 } from "@/lib/kitchen";
+import { r1, r2 } from "@/lib/kitchen";
 
 export const ORIGINS = ["自制", "食堂", "餐厅", "便利店", "超市熟食", "其他"] as const;
 
@@ -65,9 +65,13 @@ export function Stepper({
   min?: number;
 }) {
   const [text, setText] = useState<string | null>(null);
+  // The buttons move to the neighbouring multiple of `step`, so an odd value (typed, or clamped) rejoins the grid
+  // instead of carrying its fraction along: 2.5 → 2 / 3, never 0.1 → 1.1.
+  const down = r2((Math.ceil(value / step - 1e-9) - 1) * step);
+  const up = r2((Math.floor(value / step + 1e-9) + 1) * step);
   return (
     <span className="k-stepper">
-      <button type="button" aria-label={"减少" + label} onClick={() => onChange(Math.max(min, r1(value - step)))}>
+      <button type="button" aria-label={"减少" + label} disabled={down < min} onClick={() => onChange(down)}>
         <Minus size={14} />
       </button>
       <input
@@ -81,7 +85,7 @@ export function Stepper({
         }}
         onBlur={() => setText(null)}
       />
-      <button type="button" aria-label={"增加" + label} onClick={() => onChange(r1(value + step))}>
+      <button type="button" aria-label={"增加" + label} onClick={() => onChange(up)}>
         <Plus size={14} />
       </button>
     </span>

@@ -108,10 +108,12 @@ export type AnalysisPhoto = {
 export type Entry = Omit<
   Food,
   | "kind" | "recipe" | "units" | "brand" | "rawState" | "prep" | "cooking" | "processing" | "rawMaterials" | "note"
-  | "sourcePhotos" | "evidence" | "components" | "method" | "cover"
+  | "sourcePhotos" | "evidence" | "components" | "method"
 > & {
   /** The library food (or recipe) this entry was recorded from; its cover is shown in the journal. */
   foodId?: string;
+  /** The entry's own photo (a cover id, served by /api/food-covers); it comes before the library cover. */
+  cover?: string;
   meal: Meal;
   mealTime?: MealTime;
   mealGroup?: string;
@@ -139,6 +141,8 @@ export type Batch = Nutrition & {
   weight: number | null;
   events: BatchEvent[];
   note?: string;
+  /** Photo of the cooked food (a cover id); entries taken from the batch show it in the journal. */
+  cover?: string;
   /** Earlier versions of the cooking record, kept when it is corrected. */
   revisions?: BatchRevision[];
 };

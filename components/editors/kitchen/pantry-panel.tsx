@@ -20,7 +20,7 @@ import { NutritionStats } from "./shared";
 import { ScaledComponents } from "./components-view";
 import type { KitchenActions } from "./types";
 
-const DEFAULTS: Record<Take["mode"], string> = { portion: "1", gram: "100", whole: "25%", remain: "50%", all: "" };
+export const TAKE_DEFAULTS: Record<Take["mode"], string> = { portion: "1", gram: "100", whole: "1/4", remain: "1/2", all: "" };
 
 export function remainingText(batch: Batch, status: BatchStatus) {
   if (status.remaining <= 1e-6) return "已吃完";
@@ -54,7 +54,7 @@ export function PantryPanel({
   const [pick, setPick] = useState(start?.batch ?? list[0]?.batch.id ?? "");
   const current = list.find((x) => x.batch.id === pick) ?? list[0];
   const [mode, setMode] = useState<Take["mode"]>(start?.mode ?? "portion");
-  const [text, setText] = useState(start ? String(start.mode === "whole" || start.mode === "remain" ? r2(start.value * 100) + "%" : start.value) : "1");
+  const [text, setText] = useState(start ? String(Math.round(start.value * 1e4) / 1e4) : "1");
   const [history, setHistory] = useState(false);
 
   if (!current)
@@ -89,7 +89,7 @@ export function PantryPanel({
     const next = list.find((x) => x.batch.id === id)!;
     const m = next.batch.portions ? "portion" : next.status.gramsPerShare ? "gram" : "whole";
     setMode(m);
-    setText(DEFAULTS[m]);
+    setText(TAKE_DEFAULTS[m]);
   }
 
   return (
@@ -119,7 +119,7 @@ export function PantryPanel({
             className={activeMode === m ? "on" : ""}
             onClick={() => {
               setMode(m);
-              setText(DEFAULTS[m]);
+              setText(TAKE_DEFAULTS[m]);
             }}
           >
             {TAKE_MODES[m]}
@@ -133,7 +133,7 @@ export function PantryPanel({
           </label>
           <span className="k-qty">
             <input id="take-amount" className="k-num wide" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
-            {{ portion: "份", gram: "克", whole: "% 或分数", remain: "% 或分数" }[activeMode]}
+            {{ portion: "份", gram: "克", whole: "分数或小数", remain: "分数或小数" }[activeMode]}
           </span>
         </div>
       )}

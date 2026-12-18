@@ -60,17 +60,12 @@ export function convert(
   return null;
 }
 
-/** Parses "25", "25%", "1/3" or "1 / 3". Percent-only fields pass `percent`. */
-export function parseAmount(text: string, percent = false): number | null {
-  const t = text.trim().replace(/[％%]$/, "");
+/** Parses "2", "0.25", "1/3" or "1 / 3". A `ratio` (part of a pot) must not exceed 1. */
+export function parseAmount(text: string, ratio = false): number | null {
+  const t = text.trim();
   const fraction = t.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
-  if (fraction) {
-    const v = Number(fraction[1]) / Number(fraction[2]);
-    return Number.isFinite(v) ? v : null;
-  }
-  if (!/^\d+(\.\d+)?$/.test(t)) return null;
-  const v = Number(t);
-  return percent ? v / 100 : v;
+  const v = fraction ? Number(fraction[1]) / Number(fraction[2]) : /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+  return v === null || !Number.isFinite(v) || (ratio && v > 1) ? null : v;
 }
 
 // ---------- nutrition math ----------

@@ -29,7 +29,7 @@
 - 用量来源 amountSource：weighed 本人称重，entered 本人填写，package 包装标注，official 官方公开数据，ai AI 估算。营养来源 nutritionSource：label 营养成分表，library 食品库，official 官方公开数据，database 食品成分数据库，ai AI 估算。temp 表示没有直接用食品库的原始数据（临时食材，或关联了库内条目但这次用了不同的单位营养）。inferred 表示照片中看不到、按配料表或烹饪方式推测的成分。edited 表示用户修正过。rawMaterials 是复合食品的配料表原文，只有名称，不代表用量。
 - 同一种食材在不同商品、不同语言下名称可能不同（例如鶏むね肉与鸡胸肉），请自行按名称和品牌归类。生熟状态不同的重量不能直接相加。按克汇总时只合并相同单位。
 - 覆盖程度：days.jsonl 的 ingredientCoverage 和 daily.csv 的 itemizedKcal、itemizedShare 表示当天入账热量中有食材明细的部分。manifest.json 中有全部日期的合计。lineKcalBySource 按用量来源汇总食材推算热量，inferredLineKcal 是推测成分的热量。下结论时说明覆盖范围，不能把有明细部分的构成当作全部饮食的构成。热量覆盖率也不等于某一种营养素的组成已经完整。需要时可以只对组成完整的营养素把食材贡献按入账值折算，但不要覆盖原始数据，也不能用标签总量把缺失的部分分摊给已知食材。
-- food_library.jsonl 和 recipes.jsonl 是食品库的当前状态，供对照名称、品牌、营养基准、换算单位和配料表。成品的 components 是一个营养基准量的食材明细，从食品库记录时已按食用量分摊到对应饮食记录，ingredient_usage.jsonl 里直接可见；饮食记录的 foodId 指向来源条目，cover 是站内封面编号。修改食品库不会追改历史记录，分析历史时以饮食记录中保存的值为准。
+- food_library.jsonl 和 recipes.jsonl 是食品库的当前状态，供对照名称、品牌、营养基准、换算单位和配料表。成品的 components 是一个营养基准量的食材明细，从食品库记录时已按食用量分摊到对应饮食记录，ingredient_usage.jsonl 里直接可见；饮食记录的 foodId 指向来源条目；食品库条目、饮食记录和储备批次上的 cover 是站内照片编号，与分析无关。修改食品库不会追改历史记录，分析历史时以饮食记录中保存的值为准。
 - food_batches.jsonl 是做好后分次食用的储备批次：components 为整锅投料，kcal 等为整锅营养，portions 份数，weight 成品净重。remaining 为当前剩余比例，gramsPerShare 为按最近一次校准的整锅等效克数。revisions 保留每次更正前的制作记录和受影响日期的前后热量。
 - stock_movements.jsonl 按时间列出批次的去向：eat 直接吃，cook 做成其他食物，discard 丢弃，share 分享给别人，calibrate 校准剩余重量（只改重量，不改营养），correction 更正制作记录。share 为占原锅的比例，kcal 按批次当前营养计算。丢弃和分享不计入摄入。
 

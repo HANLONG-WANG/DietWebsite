@@ -2,7 +2,7 @@
 import { Lock } from "lucide-react";
 import type { Entry, State } from "@/lib/types";
 import { MEALS } from "@/lib/data";
-import { r1 } from "@/lib/kitchen";
+import { r2 } from "@/lib/kitchen";
 import { NutritionStats } from "./kitchen/shared";
 import { EntryComponents } from "./kitchen/components-view";
 import "./kitchen/kitchen.css";
@@ -18,7 +18,7 @@ export function EntryDetail({ entry, state }: { entry: Entry; state: State }) {
       </p>
       <h2>{entry.name}</h2>
       <p className="k-entry-amount">
-        {r1(entry.quantity)} {entry.unit}
+        {r2(entry.quantity)} {entry.unit}
         {entry.origin && <span className="k-tag plain">{entry.origin}</span>}
         {entry.take && <span className="k-tag soft">储备</span>}
       </p>

@@ -48,9 +48,17 @@ export async function POST(request: Request) {
   }
 }
 
-/** Deletes old covers no library food refers to any more. */
+/** Deletes old covers no library food, journal entry or pantry batch refers to any more. */
 async function collect(user: string) {
-  const used = new Set((await libraryFoods(user)).map((f) => f.cover).filter(Boolean).map((id) => coverKey(user, id!)));
+  const { results } = await env
+    .DB!.prepare(
+      `SELECT json_extract(e.value,'$.cover') AS cover FROM days, json_each(days.data,'$.entries') e
+       WHERE json_extract(e.value,'$.cover') IS NOT NULL
+       UNION SELECT json_extract(data,'$.cover') FROM food_batches WHERE json_extract(data,'$.cover') IS NOT NULL`,
+    )
+    .all<{ cover: string }>();
+  const ids = [...(await libraryFoods(user)).map((f) => f.cover), ...results.map((r) => r.cover)];
+  const used = new Set(ids.filter(Boolean).map((id) => coverKey(user, id!)));
   const stale: string[] = [];
   let cursor: string | undefined;
   do {
