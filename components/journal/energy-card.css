@@ -21,11 +21,11 @@
   align-items: center;
 }
 .ledger-heading, .ledger-detail { justify-content: space-between; gap: 8px; }
-.ledger-heading h2 { font-size: 15px; font-weight: 700; }
+.ledger-heading h2 { font-size: calc(15px * var(--text-scale)); font-weight: 700; }
 .ledger-status {
   gap: 5px; padding: 4px 12px; border-radius: 999px;
   background: #f7eedb; color: #7a5824; border: 1px solid #e2cfa9;
-  font-size: 12px; font-weight: 600;
+  font-size: calc(12px * var(--text-scale)); font-weight: 600;
 }
 .ledger-status[aria-pressed="true"] { background: var(--sage); border-color: var(--sage); color: white; }
 .ledger-overview { gap: 16px; padding: 12px 0 14px; }
@@ -36,22 +36,22 @@
 }
 .ledger-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 8.5px; }
 .ledger-arc { stroke: var(--sage); stroke-linecap: round; transition: stroke-dashoffset .5s, stroke .3s; }
-.ledger-ring span, .ledger-ring small { font-size: 10.5px; }
+.ledger-ring span, .ledger-ring small { font-size: calc(10.5px * var(--text-scale)); }
 .ledger-ring strong { font-size: 28px; letter-spacing: -.04em; color: var(--ink); }
-.ledger-summary { min-width: 0; color: var(--muted); font-size: 12px; }
-.ledger-summary p { font-size: 11px; margin-top: 4px; }
+.ledger-summary { min-width: 0; color: var(--muted); font-size: calc(12px * var(--text-scale)); }
+.ledger-summary p { font-size: calc(11px * var(--text-scale)); margin-top: 4px; }
 .ledger-difference { font-size: 24px; font-weight: 600; line-height: 1.25; color: var(--ink); }
-.ledger small { color: var(--muted); font-weight: 400; font-size: 11px; }
+.ledger small { color: var(--muted); font-weight: 400; font-size: calc(11px * var(--text-scale)); }
 .ledger-target { gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .ledger-target strong, .ledger-detail b { color: var(--ink); }
-.ledger-target b { padding: 1px 6px; border-radius: 999px; background: #eff3ea; color: var(--sage); font-size: 10.5px; }
+.ledger-target b { padding: 1px 6px; border-radius: 999px; background: #eff3ea; color: var(--sage); font-size: calc(10.5px * var(--text-scale)); }
 .ledger-overview[data-over="true"] .ledger-arc { stroke: #c46d5e; }
 .ledger-overview[data-over="true"] .ledger-summary > span,
 .ledger-overview[data-over="true"] .ledger-difference { color: var(--excess); }
 .ledger-overview[data-over="true"] .ledger-target b { background: #f9eae6; color: var(--excess); }
 .ledger-macros { border-block: 1px solid var(--divider); padding: 14px 0; }
-.ledger-macros h3 { font-size: 12.5px; font-weight: 600; }
-.ledger-macros .ledger-heading :is(span,button) { font-size: 11px; color: var(--muted); }
+.ledger-macros h3 { font-size: calc(12.5px * var(--text-scale)); font-weight: 600; }
+.ledger-macros .ledger-heading :is(span,button) { font-size: calc(11px * var(--text-scale)); color: var(--muted); }
 .ledger-macros .ledger-heading button { color: var(--sage); }
 .ledger .protein { --accent: #6b8e6e; --tint: #eff4ee; --edge: #cfe0ce; }
 .ledger .fat { --accent: #c99252; --tint: #faf3e8; --edge: #ead7ba; }
@@ -67,35 +67,35 @@
 }
 .ledger-legend button:disabled { opacity: 1; }
 .ledger-legend button[aria-pressed="true"], .ledger-detail { background: var(--tint); border: 1px solid var(--edge); }
-.ledger-macro-name { font-size: 11.5px; color: var(--muted); white-space: nowrap; line-height: 1.2; }
+.ledger-macro-name { font-size: calc(11.5px * var(--text-scale)); color: var(--muted); white-space: nowrap; line-height: 1.2; }
 .ledger-macro-name i, .ledger-detail i { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); }
 .ledger-macro-name i { margin-right: 5px; }
 .ledger-macro-name b { color: var(--accent); margin-left: 5px; }
 .ledger-macro-name svg { color: var(--excess); }
-.ledger-legend strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.25; margin-top: 4px; }
+.ledger-legend strong { display: block; font-size: calc(16px * var(--text-scale)); font-weight: 600; line-height: 1.25; margin-top: 4px; }
 .ledger-legend small { margin-left: 3px; }
 .ledger-detail {
   margin-top: 10px; border-radius: 12px; padding: 8px 10px; flex-wrap: wrap;
-  font-size: 11.5px; color: var(--ink);
+  font-size: calc(11.5px * var(--text-scale)); color: var(--ink);
 }
 .ledger-detail > span { gap: 4px; }
 .ledger-reference { color: var(--muted); }
 .ledger-reference a { text-decoration: underline dotted; text-underline-offset: 3px; }
-.ledger-reference em { font-style: normal; padding: 1px 5px; border-radius: 5px; font-size: 10px; border: 1px solid #c6dbc3; color: var(--sage); background: #e3efe1; }
+.ledger-reference em { font-style: normal; padding: 1px 5px; border-radius: 5px; font-size: calc(10px * var(--text-scale)); border: 1px solid #c6dbc3; color: var(--sage); background: #e3efe1; }
 .ledger-reference [data-status="略高"] { background: #f9eae6; border-color: #ebcac2; color: var(--excess); }
 .ledger-reference [data-status="偏低"] { background: #e9f0f6; border-color: #cfdce7; color: #4e6980; }
 .ledger-formula {
   padding-top: 12px; display: grid; grid-template-columns: 1fr auto 1fr auto 1fr;
   align-items: center; text-align: center; gap: 8px; color: var(--muted);
 }
-.ledger-formula > :is(div,button) { font-size: 11px; }
-.ledger-formula strong { justify-content: center; gap: 3px; font-size: 14px; color: var(--ink); margin-top: 2px; white-space: nowrap; }
+.ledger-formula > :is(div,button) { font-size: calc(11px * var(--text-scale)); }
+.ledger-formula strong { justify-content: center; gap: 3px; font-size: calc(14px * var(--text-scale)); color: var(--ink); margin-top: 2px; white-space: nowrap; }
 .ledger-formula button { justify-self: center; padding: 6px 12px; border-radius: 12px; background: #eff3ea; border: 1px solid #d4dfce; }
 .ledger-formula button, .ledger-formula button :is(strong,small) { color: var(--sage); }
-.ledger-note { color: var(--muted); font-size: 11px; margin-top: 8px; text-align: center; }
+.ledger-note { color: var(--muted); font-size: calc(11px * var(--text-scale)); margin-top: 8px; text-align: center; }
 .ledger-plan-preview, .ledger-plan-controls > div { display: flex; gap: 8px; justify-content: space-between; }
 .ledger-plan-preview { border-radius: 16px; border: 1px solid #e2e7dc; background: #fafbf7; padding: 14px; }
-.ledger-plan-preview span { color: #687366; font-size: 12px; }
+.ledger-plan-preview span { color: #687366; font-size: calc(12px * var(--text-scale)); }
 .ledger-plan-preview span:last-child { text-align: right; }
 .ledger-plan-preview strong { display: block; color: #4f6d47; font-size: 22px; }
 .ledger-plan-controls input { width: 100%; accent-color: #4f6d47; }

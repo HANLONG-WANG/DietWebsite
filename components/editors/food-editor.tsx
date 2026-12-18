@@ -6,7 +6,7 @@ import { MEALS } from "@/lib/data";
 import { convert, libraryLines, normalizeUnit, nutritionOnly, r2, scaleNutrition } from "@/lib/kitchen";
 import { FoodThumb, foodPicture } from "@/components/ui-kit/food-thumb";
 import { round } from "@/lib/model";
-import { Button, Dots, Field } from "@/components/ui-kit/primitives";
+import { Button, Dots, Field, StarButton } from "@/components/ui-kit/primitives";
 import { CookPanel } from "./kitchen/cook-panel";
 import { PantryPanel } from "./kitchen/pantry-panel";
 import { ExtraFields, ORIGINS } from "./kitchen/shared";
@@ -42,6 +42,7 @@ export function FoodEditor({
   initialTake,
   actions,
   onSupplement,
+  onStar,
 }: {
   state: State;
   date: string;
@@ -52,6 +53,8 @@ export function FoodEditor({
   actions: KitchenActions;
   /** Opens the form that adds evidence to a recognized photo entry and recognizes it again. */
   onSupplement?: (jobId: string) => void;
+  /** Stars or unstars a library food; starred foods are listed first. */
+  onStar?: (id: string, on: boolean) => void;
 }) {
   const initial: Tab = !entry
     ? initialTake ? "pantry" : "library"
@@ -95,6 +98,7 @@ export function FoodEditor({
           foods={state.foods}
           meal={meal}
           entry={entry}
+          onStar={onStar}
           onCook={(r) => {
             setRecipe(r);
             setTab("cook");
@@ -136,12 +140,14 @@ function LibraryPanel({
   foods,
   meal,
   entry,
+  onStar,
   onCook,
   onSave,
 }: {
   foods: Food[];
   meal: Meal;
   entry?: Entry;
+  onStar?: (id: string, on: boolean) => void;
   onCook: (recipe: Food) => void;
   onSave: (draft: Draft) => void;
 }) {
@@ -149,6 +155,8 @@ function LibraryPanel({
     [selected, setSelected] = useState<Food | undefined>(entry),
     [quantity, setQuantity] = useState(String(entry?.quantity ?? 1)),
     [unit, setUnit] = useState(entry?.unit ?? ""),
+    // Kept here as well: the dialog was opened with a snapshot of the library, so a toggle must show at once.
+    [stars, setStars] = useState(() => new Set(foods.filter((f) => f.starred).map((f) => f.id))),
     // Remembered per browser; the section starts open until it is folded once.
     [recipesOpen, setRecipesOpen] = useState(() => {
       try {
@@ -171,6 +179,49 @@ function LibraryPanel({
   const recipes = foods.filter((f) => f.recipe && match(f));
   // Recipes are listed once, above, and open in「自己做」.
   const items = foods.filter((f) => match(f) && (entry || !f.recipe)).reverse();
+  const starred = items.filter((f) => stars.has(f.id)),
+    others = items.filter((f) => !stars.has(f.id));
+  const row = (f: Food) => (
+    <div key={f.id} className={"library-row" + (selected?.id === f.id ? " selected" : "")}>
+      <button
+        type="button"
+        className="library-pick"
+        onClick={() => {
+          setSelected(f);
+          setQuantity(String(f.quantity));
+          setUnit(f.unit);
+        }}
+      >
+        <FoodThumb name={f.name} picture={foodPicture(f)} zoom={false} />
+        <span>
+          {f.name}
+          <small>
+            <Dots items={[`${f.quantity} ${f.unit}`, f.basis, !!f.components?.length && `${f.components.length} 种食材`]} />
+          </small>
+        </span>
+        <strong>
+          {round(f.kcal)}
+          <small> kcal</small>
+        </strong>
+      </button>
+      {onStar && (
+        <StarButton
+          name={f.name}
+          on={stars.has(f.id)}
+          onToggle={() => {
+            const on = !stars.has(f.id);
+            setStars((prev) => {
+              const next = new Set(prev);
+              if (on) next.add(f.id);
+              else next.delete(f.id);
+              return next;
+            });
+            onStar(f.id, on);
+          }}
+        />
+      )}
+    </div>
+  );
   return (
     <>
       <div className="food-editor-scroll">
@@ -220,29 +271,10 @@ function LibraryPanel({
               食物库还是空的。在「手动热量」中添加食物时，勾选「另存为常用食品」即可保存；在「自己做」中可以保存常用食谱。
             </p>
           )}
-          {items.map((f) => (
-            <button
-              key={f.id}
-              className={selected?.id === f.id ? "selected" : ""}
-              onClick={() => {
-                setSelected(f);
-                setQuantity(String(f.quantity));
-                setUnit(f.unit);
-              }}
-            >
-              <FoodThumb name={f.name} picture={foodPicture(f)} zoom={false} />
-              <span>
-                {f.name}
-                <small>
-                  <Dots items={[`${f.quantity} ${f.unit}`, f.basis, !!f.components?.length && `${f.components.length} 种食材`]} />
-                </small>
-              </span>
-              <strong>
-                {round(f.kcal)}
-                <small> kcal</small>
-              </strong>
-            </button>
-          ))}
+          {starred.length > 0 && <p className="library-group">收藏</p>}
+          {starred.map(row)}
+          {starred.length > 0 && others.length > 0 && <p className="library-group">其他</p>}
+          {others.map(row)}
         </div>
       </div>
       {/* Outside the scrolling list, so the chosen food's portion stays in view however long the list is. */}

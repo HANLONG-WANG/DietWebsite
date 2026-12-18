@@ -299,6 +299,13 @@ export function scaledComponents(batch: Batch, share: number) {
 
 export const newId = () => crypto.randomUUID();
 
+/** The food with its star set or cleared; an unstarred food carries no `starred` key. */
+export function withStar(food: Food, on: boolean): Food {
+  const { starred: _starred, ...rest } = food;
+  void _starred;
+  return on ? { ...rest, starred: true } : rest;
+}
+
 /** A library food's lines for `ratio` of its basis amount, as a journal entry's own lines. */
 export function libraryLines(food: Food, ratio: number): Component[] {
   return (food.components ?? []).map((c) => ({ ...c, id: newId(), quantity: c.quantity * ratio }));

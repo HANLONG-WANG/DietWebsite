@@ -85,6 +85,8 @@ export type Food = Nutrients & {
   method?: Recognition["method"];
   /** Cover picture id, served by /api/food-covers. */
   cover?: string;
+  /** Starred by the user: listed first when picking a food. Absent when not starred. */
+  starred?: true;
 };
 export type MealTime = {
   time: string;

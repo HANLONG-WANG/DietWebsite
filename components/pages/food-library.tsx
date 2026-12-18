@@ -8,9 +8,9 @@ import type { RejectedTake } from "@/lib/client/journal-store";
 import { PantryManager } from "./pantry-manager";
 import { LibraryEvidence, LibraryPhotoEditor, PendingLibraryJobs, useLibraryJobs } from "./library-photos";
 import { today } from "@/lib/model";
-import { nutritionOnly, r1 } from "@/lib/kitchen";
+import { nutritionOnly, r1, withStar } from "@/lib/kitchen";
 import { FoodThumb, foodPicture } from "@/components/ui-kit/food-thumb";
-import { Dots, Modal } from "@/components/ui-kit/primitives";
+import { Dots, Modal, StarButton } from "@/components/ui-kit/primitives";
 import { undoToast } from "@/components/ui-kit/dialogs";
 import { LibraryFoodForm } from "@/components/editors/library-food-form";
 import { CookPanel } from "@/components/editors/kitchen/cook-panel";
@@ -223,7 +223,9 @@ function FoodList({
     .filter((f) => filter === "all" || kindOf(f) === filter)
     .filter((f) => !q || f.name.toLowerCase().includes(q) || f.brand?.toLowerCase().includes(q))
     .slice()
-    .reverse();
+    .reverse()
+    // Starred first, newest first within each group.
+    .sort((a, b) => Number(!!b.starred) - Number(!!a.starred));
   const count = (k: Filter) => (k === "all" ? state.foods.length : state.foods.filter((f) => kindOf(f) === k).length);
   return (
     <section className="card k-lib">
@@ -291,6 +293,11 @@ function FoodList({
                   编辑食谱
                 </button>
               )}
+              <StarButton
+                name={f.name}
+                on={!!f.starred}
+                onToggle={() => change({ type: "food.put", before: f, after: withStar(f, !f.starred) })}
+              />
               <button
                 type="button"
                 className="icon-button"

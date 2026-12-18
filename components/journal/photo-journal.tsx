@@ -85,6 +85,8 @@ export function MealPhotos({
   const { confirm } = useDialogs();
   return jobs.map((job, index) => {
     const names = entries.filter(e => e.id.startsWith(`photo-${job.id}-`)).map(e => e.name);
+    // Once recognized, the photos show beside the entries they produced; deleting the last entry removes the job.
+    if (job.status === "done" && names.length) return null;
     const label = names.join("、") || (job.grouping === "legacy" ? "整餐照片" : `食品 ${index + 1}`);
     return (
       <div className="meal-photos" key={job.id}>

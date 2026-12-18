@@ -1,6 +1,6 @@
 "use client";
 import { type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Star, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 export function Button({
   children,
@@ -113,5 +113,21 @@ export function Dots({ items, className }: { items: ReactNode[]; className?: str
         ))}
       </span>
     </span>
+  );
+}
+
+/** Toggles whether a food is starred, i.e. listed first when picking a food. */
+export function StarButton({ name, on, onToggle }: { name: string; on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className={"icon-button star-button" + (on ? " on" : "")}
+      aria-label={on ? `取消收藏 ${name}` : `收藏 ${name}`}
+      aria-pressed={on}
+      title={on ? "取消收藏" : "收藏"}
+      onClick={onToggle}
+    >
+      <Star size={16} fill={on ? "currentColor" : "none"} />
+    </button>
   );
 }

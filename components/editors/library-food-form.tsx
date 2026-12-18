@@ -116,6 +116,7 @@ export function LibraryFoodForm({
       ...(food?.evidence ? { evidence: food.evidence } : {}),
       ...(food?.components ? { components: food.components } : {}),
       ...(food?.method ? { method: food.method } : {}),
+      ...(food?.starred ? { starred: true } : {}),
       id: food?.id ?? crypto.randomUUID(),
       kind: d.kind,
       name: d.name.trim(),

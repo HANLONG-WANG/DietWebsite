@@ -39,6 +39,7 @@ import { dayChanges } from "@/lib/client/journal-queue";
 import { Toaster, toast } from "sonner";
 import { Button, Modal, download } from "@/components/ui-kit/primitives";
 import { FoodEditor } from "@/components/editors/food-editor";
+import { withStar } from "@/lib/kitchen";
 import type { KitchenActions } from "@/components/editors/kitchen/types";
 import { EntryDetail } from "@/components/editors/entry-detail";
 import { WeightEditor } from "@/components/editors/weight-editor";
@@ -259,6 +260,11 @@ function JournalShell({ userId }: { userId: string }) {
         entry={entry}
         initialTake={options.take}
         actions={actions}
+        onStar={(id, on) => {
+          // Read the live library: the dialog's own copy is from when it opened.
+          const current = store.get().state?.foods.find((f) => f.id === id);
+          if (current) change({ type: "food.put", before: current, after: withStar(current, on) });
+        }}
         onSupplement={(jobId) =>
           setModal(
             <SupplementEditor
