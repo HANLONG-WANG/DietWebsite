@@ -3,8 +3,7 @@ import { useRef, useState } from "react";
 import { ImagePlus, Images } from "lucide-react";
 import { toast } from "sonner";
 import { FoodThumb, coverUrl } from "@/components/ui-kit/food-thumb";
-import { coverFile, uploadCovers } from "@/lib/client/covers";
-import { preparePhoto } from "@/lib/prepare-photo";
+import { coverFile, uploadCover, uploadCovers } from "@/lib/client/covers";
 
 /**
  * The picture shown in lists and the journal: upload one, or take one of the photos a library entry was built from.
@@ -34,11 +33,10 @@ export function CoverPicker({
   const [photos, setPhotos] = useState<string[] | null>(null);
   const shown = value || fallback;
   const picture = shown ? { src: coverUrl(shown), images: [coverUrl(shown)] } : null;
-  async function use(source: () => Promise<Blob>) {
+  async function use(upload: () => Promise<string>) {
     setBusy(true);
     try {
-      const [id] = await uploadCovers([await coverFile(await source())]);
-      onChange(id);
+      onChange(await upload());
       setPhotos(null);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "照片上传失败，请重试");
@@ -54,7 +52,7 @@ export function CoverPicker({
   }
   return (
     <div className="k-cover">
-      <FoodThumb name={name} picture={picture} />
+      <FoodThumb name={name} picture={picture} onUpload={editing ? onChange : undefined} />
       <div className="k-cover-side">
         <b>{label}</b>
         {editing ? (
@@ -87,7 +85,7 @@ export function CoverPicker({
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) void use(() => preparePhoto(file));
+            if (file) void use(() => uploadCover(file));
           }}
         />
       </div>
@@ -99,7 +97,14 @@ export function CoverPicker({
               key={src}
               disabled={busy}
               aria-label={`用第 ${i + 1} 张作封面`}
-              onClick={() => void use(() => fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(Error("照片读取失败")))))}
+              onClick={() =>
+                void use(async () => {
+                  const r = await fetch(src);
+                  if (!r.ok) throw Error("照片读取失败");
+                  const [id] = await uploadCovers([await coverFile(await r.blob())]);
+                  return id;
+                })
+              }
             >
               <img src={src} alt="" loading="lazy" />
             </button>

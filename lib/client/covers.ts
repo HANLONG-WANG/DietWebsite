@@ -1,3 +1,5 @@
+import { preparePhoto } from "../prepare-photo";
+
 /** Shrinks a JPEG for use as a cover: long edge at most 800 px, enough for the full-screen view on a phone. */
 export async function coverFile(source: Blob): Promise<File> {
   const bitmap = await createImageBitmap(source);
@@ -27,4 +29,10 @@ export async function uploadCovers(files: File[], job?: string): Promise<string[
   const body = (await res.json()) as { ids?: string[]; error?: string };
   if (!res.ok || !body.ids) throw Error(body.error || "封面上传失败，请重试");
   return body.ids;
+}
+
+/** Turns a photo the user picked into a stored cover and returns its id. */
+export async function uploadCover(file: File): Promise<string> {
+  const [id] = await uploadCovers([await coverFile(await preparePhoto(file))]);
+  return id;
 }

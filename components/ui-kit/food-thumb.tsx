@@ -1,5 +1,8 @@
 "use client";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
 import type { Entry, Food, State } from "@/lib/types";
+import { uploadCover } from "@/lib/client/covers";
 import { useLightbox } from "./lightbox";
 
 export const coverUrl = (id: string) => `/api/food-covers?id=${id}`;
@@ -40,18 +43,72 @@ function tone(name: string) {
 /** First letter, digit or CJK character of the name. */
 const initial = (name: string) => name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "食";
 
-function Placeholder({ name }: { name: string }) {
+/** The first character on a colour; with `onUpload`, tapping it picks a photo and hands back its cover id. */
+function Placeholder({ name, onUpload }: { name: string; onUpload?: (cover: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const className = `food-thumb food-thumb-empty tone-${tone(name)}`;
+  if (!onUpload)
+    return (
+      <span className={className} aria-hidden="true">
+        {initial(name)}
+      </span>
+    );
+  async function upload(file: File) {
+    setBusy(true);
+    try {
+      onUpload!(await uploadCover(file));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "照片上传失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <span className={`food-thumb food-thumb-empty tone-${tone(name)}`} aria-hidden="true">
-      {initial(name)}
-    </span>
+    <>
+      <button
+        type="button"
+        className={`${className} food-thumb-upload`}
+        aria-label={`为「${name}」上传照片`}
+        title="上传照片"
+        disabled={busy}
+        aria-busy={busy}
+        onClick={() => input.current?.click()}
+      >
+        {initial(name)}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void upload(file);
+        }}
+      />
+    </>
   );
 }
 
-/** A square picture of a food. With `zoom`, tapping it opens the full-size viewer. */
-export function FoodThumb({ name, picture, zoom = true }: { name: string; picture: Picture | null; zoom?: boolean }) {
+/**
+ * A square picture of a food. With `zoom`, tapping it opens the full-size viewer; with `onUpload`, tapping the
+ * placeholder of a food without a picture uploads one.
+ */
+export function FoodThumb({
+  name,
+  picture,
+  zoom = true,
+  onUpload,
+}: {
+  name: string;
+  picture: Picture | null;
+  zoom?: boolean;
+  onUpload?: (cover: string) => void;
+}) {
   const lightbox = useLightbox(picture?.images ?? [], name);
-  if (!picture) return <Placeholder name={name} />;
+  if (!picture) return <Placeholder name={name} onUpload={onUpload} />;
   const img = <img src={picture.src} alt="" loading="lazy" />;
   if (!zoom) return <span className="food-thumb">{img}</span>;
   return (

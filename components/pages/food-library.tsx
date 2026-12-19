@@ -267,7 +267,11 @@ function FoodList({
           const kind = kindOf(f);
           return (
             <div className="k-lib-row" key={f.id}>
-              <FoodThumb name={f.name} picture={foodPicture(f)} />
+              <FoodThumb
+                name={f.name}
+                picture={foodPicture(f)}
+                onUpload={(cover) => change({ type: "food.put", before: f, after: { ...f, cover } })}
+              />
               <button type="button" className="k-lib-main" onClick={() => onEdit(f)}>
                 <Dots className="k-lib-name" items={[f.name, f.brand]} />
                 <span className="k-lib-tags">

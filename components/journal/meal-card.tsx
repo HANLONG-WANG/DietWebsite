@@ -3,7 +3,7 @@ import { useDialogs } from "@/components/ui-kit/dialogs";
 import { Camera, Plus, MoreHorizontal, X } from "lucide-react";
 import { MealPhotos, PhotoEditor } from "@/components/journal/photo-journal";
 import { MealClock } from "./meal-clock";
-import { type Meal } from "@/lib/types";
+import { type Entry, type Meal } from "@/lib/types";
 import { MEALS } from "@/lib/data";
 import { totals, round } from "@/lib/model";
 import { mealIcons } from "@/components/journal/display";
@@ -38,6 +38,16 @@ export function MealCard({
   | "deletingPhoto"
 >) {
   const { prompt } = useDialogs();
+  // A picture for an entry without one goes on the library food it came from, so every record of it shows the
+  // picture; an entry with no library food keeps it as its own photo, which a completed day no longer takes.
+  function coverTarget(entry: Entry): ((cover: string) => void) | undefined {
+    const batch = entry.take && s.batches?.find((b) => b.id === entry.take!.batch);
+    const food = s.foods.find((f) => f.id === (entry.foodId ?? batch?.recipeId));
+    if (food) return (cover) => change({ type: "food.put", before: food, after: { ...food, cover } });
+    if (d.complete) return undefined;
+    return (cover) =>
+      updateDay((day) => ({ ...day, entries: day.entries.map((item) => (item.id === entry.id ? { ...item, cover } : item)) }));
+  }
   return (
     <>
       {photos.listError && (
@@ -101,7 +111,7 @@ export function MealCard({
               <div className="food-list">
                 {entries.map((e) => (
                   <div className="food-row" key={e.id}>
-                    <FoodThumb name={e.name} picture={entryPicture(e, s, photos.jobs)} />
+                    <FoodThumb name={e.name} picture={entryPicture(e, s, photos.jobs)} onUpload={coverTarget(e)} />
                     <div className="food-info">
                       <button className="food-name" onClick={() => foodModal(meal, e)}>{e.name}</button>
                       <div className="food-meta">

@@ -2245,6 +2245,11 @@ details a {
 .food-thumb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9px; overflow: hidden; background: #eef2e8; font-weight: 600; font-size: calc(16px * var(--text-scale)); line-height: 1; user-select: none; }
 .food-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 button.food-thumb { cursor: zoom-in; }
+/* A placeholder that takes a photo: a faint ring hints that tapping it uploads one. */
+button.food-thumb-upload { cursor: pointer; font-family: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent); transition: filter .15s; }
+button.food-thumb-upload:hover { filter: brightness(.95); }
+button.food-thumb-upload:disabled { cursor: progress; animation: food-thumb-busy 1s ease-in-out infinite alternate; }
+@keyframes food-thumb-busy { to { opacity: .45; } }
 .food-thumb.tone-0 { background: #e3eddb; color: #4b6b3c; }
 .food-thumb.tone-1 { background: #f3e9d2; color: #86662a; }
 .food-thumb.tone-2 { background: #f5e2d8; color: #985539; }
