@@ -23,7 +23,7 @@
 
 ## 食材与储备
 
-- 摄入一律以 food_entries.jsonl 中各条的 kcal 和三大营养素为准。食材明细只用来解释这些摄入由什么组成，不能再加到成品上。extra 是其他营养素：糖质、糖类、膳食纤维、饱和、反式和不饱和脂肪酸、食盐相当量为 g；EPA、DHA、钠、钾、钙、铁、镁、锌、铜、维生素 B1、B2、B6、C、E、烟酸、泛酸、胆固醇、咖啡因为 mg；硒、铬、维生素 A、B12、D、K、叶酸和生物素为 µg。没有出现的键表示没有数据，不是 0。incomplete 列出只是已知小计的营养素（部分食材缺这一项）。
+- 摄入一律以 food_entries.jsonl 中各条的 kcal 和三大营养素为准。食材明细只用来解释这些摄入由什么组成，不能再加到成品上。extra 是其他营养素：糖质、糖类、膳食纤维、饱和、反式和不饱和脂肪酸、食盐相当量为 g；EPA、DHA、钠、钾、钙、铁、镁、锌、铜、维生素 B1、B2、B6、C、E、烟酸、泛酸、胆固醇、咖啡因和各项氨基酸为 mg；硒、铬、维生素 A、B12、D、K、叶酸和生物素为 µg。没有出现的键表示没有数据，不是 0。incomplete 列出只是已知小计的营养素（部分食材缺这一项）。
 - 食品条目可能带 components（自制或识别出的食材明细）、take（从储备批次取用，share 为占原锅的比例）和 recognition（AI 识别：method 为 label 标签、lookup 查到的资料、estimate 估算；evidence 为依据；userEdited 表示名称、份量或营养由用户改过）。lineTotals 给出食材推算合计 lineKcal 与入账值的差 gapKcal。标签入账的食品允许有差额，不要把差额当作漏记。
 - ingredient_usage.jsonl 是每条饮食实际吃下的食材，已按取用份额分摊，并沿储备追溯到原锅的投料，所以熟饭和生米不会同时出现。quantity 为计入量（投入量 × 计入比例 × 吃掉的份额），unit 为原单位，nutrition 为这部分食材的推算营养，没有按标签折算。via 依次列出经过的储备批次。
 - 用量来源 amountSource：weighed 本人称重，entered 本人填写，package 包装标注，official 官方公开数据，ai AI 估算。营养来源 nutritionSource：label 营养成分表，library 食品库，official 官方公开数据，database 食品成分数据库，ai AI 估算。temp 表示没有直接用食品库的原始数据（临时食材，或关联了库内条目但这次用了不同的单位营养）。inferred 表示照片中看不到、按配料表或烹饪方式推测的成分。edited 表示用户修正过。rawMaterials 是复合食品的配料表原文，只有名称，不代表用量。

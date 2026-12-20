@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { feelingTags, scales } from "./feelings";
-import { EXTRA_KEYS } from "./nutrients";
+import { EXTRA_KEYS, PFC_LABELS } from "./nutrients";
 import { normalizeUnit } from "./kitchen";
 export const date = z
   .string()
@@ -21,7 +21,7 @@ const nutrition = z.object({
   fat: opt,
   carbs: opt,
   extra: extra.optional(),
-  incomplete: z.array(nutrientKey).max(40).optional(),
+  incomplete: z.array(nutrientKey).max(EXTRA_KEYS.length + Object.keys(PFC_LABELS).length).optional(),
 });
 /** Every stored unit passes here, whichever path (form, recognition, import) wrote it. */
 const unitName = z.string().trim().min(1).max(20).transform(normalizeUnit);

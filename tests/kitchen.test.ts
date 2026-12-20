@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { batchStatus, componentsNutrition, convert, libraryLines, parseAmount, shareFor, sumNutrition, type Movement } from "../lib/kitchen";
+import { batchStatus, componentsNutrition, convert, libraryLines, parseAmount, scaleNutrition, shareFor, sumNutrition, type Movement } from "../lib/kitchen";
+import { EXTRA_KEYS } from "../lib/nutrients";
 import type { Batch, Food } from "../lib/types";
 import { food } from "../lib/validation";
 
@@ -45,6 +46,20 @@ test("缺项只给已知小计；钠与食盐相当量不重复累计；单位�
   assert.equal(Math.round(sum.extra!.salt! * 100) / 100, 3.54);
   assert.equal(convert(2, "个", "克", [{ unit: "个", amount: 50, of: "克" }]), 100);
   assert.equal(convert(15, "毫升", "克"), null);
+});
+
+test("氨基酸随份量换算，含多项已知小计的食品可以保存", () => {
+  const base = {
+    kcal: 116, protein: 21, fat: 1.9, carbs: 4.4,
+    extra: { ...Object.fromEntries(EXTRA_KEYS.map((key) => [key, 1])), leucine: 2244, glycine: 440 },
+  };
+  const half = scaleNutrition(base, 0.5);
+  assert.equal(half.extra?.leucine, 1122);
+  assert.equal(half.extra?.glycine, 220);
+  const sum = sumNutrition([half, { kcal: 20, protein: null, fat: 0, carbs: 5 }]);
+  const saved = food.parse({ ...sum, id: "mix", name: "混合饮品", quantity: 1, unit: "份", basis: "", source: "" });
+  assert.equal(saved.extra?.leucine, 1122);
+  assert.equal(saved.incomplete?.length, EXTRA_KEYS.length + 1);
 });
 
 import { correctBatch } from "../lib/kitchen";
