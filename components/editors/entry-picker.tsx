@@ -35,13 +35,17 @@ export function EntryPicker({
   onSave: (e: Entry[]) => void;
 }) {
   const moves = useMemo(() => movements(state), [state]);
+  const [chosen, setChosen] = useState<string[]>([]);
+  // Entries chosen without deducting from their pantry batch; deducting is the default.
+  const [kept, setKept] = useState<string[]>([]);
   // Copy what was actually eaten yesterday: the same grams or portions, never "half of what is left now".
+  // Only chosen entries that deduct use up a batch, so leaving one out frees its share for the others.
   const plans = useMemo(() => {
     const used = new Map<string, number>();
     return new Map(
       entries.flatMap((e) => {
         const batch = e.take && state.batches?.find((b) => b.id === e.take!.batch);
-        if (!e.take || !batch) return [];
+        if (!e.take || !batch || !chosen.includes(e.id)) return [];
         const status = batchStatus(batch, moves.get(batch.id));
         const before = status.remaining - (used.get(batch.id) ?? 0);
         const keep = e.take.mode === "gram" || e.take.mode === "portion";
@@ -49,21 +53,18 @@ export function EntryPicker({
         const value = keep ? e.take.value : e.take.share;
         const share = shareFor(batch, status, mode, value);
         const ok = share !== null && !exceeds(share, { ...status, remaining: before });
-        if (ok) used.set(batch.id, (used.get(batch.id) ?? 0) + share);
+        if (ok && !kept.includes(e.id)) used.set(batch.id, (used.get(batch.id) ?? 0) + share);
         const take: Take | null = ok
           ? { batch: batch.id, mode, value, share, at: new Date().toISOString() }
           : null;
         return [[e.id, { batch, status, before, take }]] as const;
       }),
     );
-  }, [entries, state, moves]);
-  const [chosen, setChosen] = useState(entries.map((e) => e.id));
-  const [deduct, setDeduct] = useState(
-    entries.filter((e) => plans.get(e.id)?.take).map((e) => e.id),
-  );
+  }, [entries, state, moves, chosen, kept]);
+  const deducts = (id: string) => !kept.includes(id);
   function build(e: Entry): Entry {
     const plan = plans.get(e.id);
-    if (!plan?.take || !deduct.includes(e.id)) return detailsOnly(e);
+    if (!plan?.take || !deducts(e.id)) return detailsOnly(e);
     return {
       ...entryFromTake(plan.batch, plan.take, plan.status, e.meal),
       id: e.id,
@@ -77,9 +78,24 @@ export function EntryPicker({
       <div className="template-checks">
         {(Object.keys(MEALS) as Entry["meal"][])
           .filter((m) => entries.some((e) => e.meal === m))
-          .map((m) => (
+          .map((m) => {
+            const ids = entries.filter((e) => e.meal === m).map((e) => e.id);
+            const picked = ids.filter((id) => chosen.includes(id)).length;
+            return (
             <div key={m}>
-              <h3>{MEALS[m]}</h3>
+              <label className="checkbox template-meal">
+                <input
+                  type="checkbox"
+                  checked={picked === ids.length}
+                  ref={(el) => {
+                    if (el) el.indeterminate = picked > 0 && picked < ids.length;
+                  }}
+                  onChange={(ev) =>
+                    setChosen(ev.target.checked ? [...chosen.filter((id) => !ids.includes(id)), ...ids] : chosen.filter((id) => !ids.includes(id)))
+                  }
+                />
+                <span>{MEALS[m]}</span>
+              </label>
               {entries
                 .filter((e) => e.meal === m)
                 .map((e) => {
@@ -106,9 +122,9 @@ export function EntryPicker({
                           <label className="checkbox k-deduct">
                             <input
                               type="checkbox"
-                              checked={deduct.includes(e.id)}
+                              checked={deducts(e.id)}
                               onChange={(ev) =>
-                                setDeduct(ev.target.checked ? [...deduct, e.id] : deduct.filter((id) => id !== e.id))
+                                setKept(ev.target.checked ? kept.filter((id) => id !== e.id) : [...kept, e.id])
                               }
                             />
                             <span>
@@ -116,7 +132,7 @@ export function EntryPicker({
                               <small>
                                 {remainingText(plan.batch, { ...plan.status, remaining: plan.before, remainingWeight: plan.status.gramsPerShare && plan.status.gramsPerShare * plan.before })}
                                 {" → "}
-                                {deduct.includes(e.id)
+                                {deducts(e.id)
                                   ? remainingText(plan.batch, {
                                       ...plan.status,
                                       remaining: plan.before - plan.take.share,
@@ -136,7 +152,8 @@ export function EntryPicker({
                   );
                 })}
             </div>
-          ))}
+            );
+          })}
       </div>
       <Button primary disabled={!chosen.length} onClick={() => onSave(entries.filter((e) => chosen.includes(e.id)).map(build))}>
         追加所选 {chosen.length} 项

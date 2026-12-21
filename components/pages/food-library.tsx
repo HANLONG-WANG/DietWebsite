@@ -1,18 +1,20 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Camera, Plus, Search, Trash2 } from "lucide-react";
+import { Camera, FolderPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import type { Entry, Food, State } from "@/lib/types";
 import type { BatchOp, SettingsOp } from "@/lib/journal-ops";
 import type { RejectedTake } from "@/lib/client/journal-store";
 import { PantryManager } from "./pantry-manager";
 import { LibraryEvidence, LibraryPhotoEditor, PendingLibraryJobs, useLibraryJobs } from "./library-photos";
 import { today } from "@/lib/model";
-import { nutritionOnly, r1, withStar } from "@/lib/kitchen";
+import { batchStatus, movements, nutritionOnly, r1, withStar } from "@/lib/kitchen";
 import { FoodThumb, foodPicture } from "@/components/ui-kit/food-thumb";
 import { Dots, Modal, StarButton } from "@/components/ui-kit/primitives";
 import { undoToast } from "@/components/ui-kit/dialogs";
+import { FoodGroups, groupNames } from "@/components/ui-kit/food-groups";
 import { LibraryFoodForm } from "@/components/editors/library-food-form";
+import { GroupEditor } from "@/components/editors/group-editor";
 import { CookPanel } from "@/components/editors/kitchen/cook-panel";
 import type { KitchenActions } from "@/components/editors/kitchen/types";
 import "@/components/editors/kitchen/kitchen.css";
@@ -46,6 +48,11 @@ export function FoodLibrary({
   const library = useLibraryJobs(reload);
   const [modal, setModal] = useState<{ title: string; body: (close: () => void) => ReactNode } | null>(null);
   const close = () => setModal(null);
+  // Same rule as the pantry list: a batch counts until it is eaten up.
+  const stocked = useMemo(() => {
+    const moves = movements(state);
+    return (state.batches ?? []).filter((b) => batchStatus(b, moves.get(b.id)).remaining > 1e-6).length;
+  }, [state]);
 
   function editFood(food?: Food, kind: "ingredient" | "dish" = "ingredient") {
     setModal({
@@ -55,6 +62,7 @@ export function FoodLibrary({
           // Re-read the live version so edits made elsewhere are the CAS base.
           food={food}
           kind={kind}
+          groups={groupNames(state.foods)}
           onEditRecipe={food?.recipe ? () => editRecipe(food) : undefined}
           onEditLines={food?.components?.length ? () => editLines(food) : undefined}
           evidence={food && (food.sourcePhotos || food.evidence) ? <LibraryEvidence jobId={food.sourcePhotos} evidence={food.evidence} /> : undefined}
@@ -106,6 +114,30 @@ export function FoodLibrary({
       body: () => <CookPanel state={state} date={today()} meal="lunch" entry={entry} libraryDish actions={actions} />,
     });
   }
+  function editGroup(group?: string) {
+    setModal({
+      title: group ? "编辑分组" : "新建分组",
+      body: (done) => (
+        <GroupEditor
+          foods={state.foods}
+          group={group}
+          groups={groupNames(state.foods)}
+          onSave={(c) => {
+            change({ type: "food.group", ...c });
+            done();
+            if (c.to) toast.success(`已保存分组「${c.to}」`);
+            else {
+              // Undo puts the same foods back in the group.
+              const ids = state.foods.filter((f) => f.group === group).map((f) => f.id);
+              undoToast(`已解散分组「${group}」`, () =>
+                change({ type: "food.group", from: null, to: group!, add: ids, remove: [] }),
+              );
+            }
+          }}
+        />
+      ),
+    });
+  }
   function editRecipe(food?: Food) {
     const recipe: Food = food ?? {
       id: crypto.randomUUID(),
@@ -153,7 +185,7 @@ export function FoodLibrary({
           食品 · {state.foods.length}
         </button>
         <button className={tab === "pantry" ? "selected" : ""} onClick={() => setTab("pantry")}>
-          储备{rejected.length ? ` · ${rejected.length} 项待处理` : ""}
+          储备 · {stocked}{rejected.length ? ` · ${rejected.length} 项待处理` : ""}
         </button>
       </div>
       {tab === "foods" ? (
@@ -162,6 +194,7 @@ export function FoodLibrary({
           change={change}
           onEdit={editFood}
           onRecipe={editRecipe}
+          onGroup={editGroup}
           onPhoto={() =>
             setModal({
               title: "拍照建档",
@@ -205,6 +238,7 @@ function FoodList({
   change,
   onEdit,
   onRecipe,
+  onGroup,
   onPhoto,
   pending,
 }: {
@@ -212,11 +246,20 @@ function FoodList({
   change: (op: SettingsOp) => void;
   onEdit: (food?: Food, kind?: "ingredient" | "dish") => void;
   onRecipe: (food?: Food) => void;
+  /** Opens the group editor; without a group it creates one. */
+  onGroup: (group?: string) => void;
   onPhoto: () => void;
   pending: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  // On wide screens, editing a group arranges the library: food cards are dragged between groups.
+  const [arranging, setArranging] = useState(false);
+  const groups = groupNames(state.foods);
+  function move(id: string, to: string | null) {
+    const food = state.foods.find((f) => f.id === id);
+    if (food && (food.group ?? null) !== to) change({ type: "food.group", from: null, to, add: [id], remove: [] });
+  }
   const kindOf = (f: Food): Filter => (f.recipe ? "recipe" : f.kind === "dish" ? "dish" : "ingredient");
   const q = query.trim().toLowerCase();
   const list = state.foods
@@ -227,6 +270,67 @@ function FoodList({
     // Starred first, newest first within each group.
     .sort((a, b) => Number(!!b.starred) - Number(!!a.starred));
   const count = (k: Filter) => (k === "all" ? state.foods.length : state.foods.filter((f) => kindOf(f) === k).length);
+  const row = (f: Food) => {
+      const kind = kindOf(f);
+      return (
+        <div
+          className="k-lib-row"
+          key={f.id}
+          draggable={arranging}
+          onDragStart={(e) => {
+            e.dataTransfer.setData("text/plain", f.id);
+            e.dataTransfer.effectAllowed = "move";
+          }}
+        >
+          <FoodThumb
+            name={f.name}
+            picture={foodPicture(f)}
+            onUpload={(cover) => change({ type: "food.put", before: f, after: { ...f, cover } })}
+          />
+          <button type="button" className="k-lib-main" onClick={() => onEdit(f)}>
+            <Dots className="k-lib-name" items={[f.name, f.brand]} />
+            <span className="k-lib-tags">
+              <span className="k-tag soft">{{ ingredient: "食材", dish: "食物", recipe: "食谱", all: "" }[kind]}</span>
+              {f.rawState && <span className="k-tag plain">{f.rawState}</span>}
+              {f.rawMaterials && <span className="k-tag plain">有配料表</span>}
+              {!!f.components?.length && <span className="k-tag plain">{f.components.length} 种食材</span>}
+              {!!f.units?.length && <span className="k-tag plain">{f.units.length} 种单位</span>}
+            </span>
+            <small className="k-lib-basis">
+              <Dots items={[`每 ${f.quantity} ${f.unit}`, <><b>{Math.round(f.kcal)}</b> kcal</>]} />
+              <Dots
+                items={[
+                  `蛋白质 ${f.protein === null ? "—" : r1(f.protein)}`,
+                  `脂肪 ${f.fat === null ? "—" : r1(f.fat)}`,
+                  `碳水 ${f.carbs === null ? "—" : r1(f.carbs)}`,
+                ]}
+              />
+            </small>
+          </button>
+          {f.recipe && (
+            <button type="button" className="k-link green" onClick={() => onRecipe(f)}>
+              编辑食谱
+            </button>
+          )}
+          <StarButton
+            name={f.name}
+            on={!!f.starred}
+            onToggle={() => change({ type: "food.put", before: f, after: withStar(f, !f.starred) })}
+          />
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`删除 ${f.name}`}
+            onClick={() => {
+              change({ type: "food.delete", before: f });
+              undoToast(`已从食品库移除「${f.name}」`, () => change({ type: "food.put", before: null, after: f }));
+            }}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      );
+  };
   return (
     <section className="card k-lib">
       <div className="k-lib-tools">
@@ -254,6 +358,9 @@ function FoodList({
           <button className="button" onClick={onPhoto}>
             <Camera size={15} /> 拍照建档
           </button>
+          <button className="button" onClick={() => onGroup()}>
+            <FolderPlus size={15} /> 新建分组
+          </button>
         </div>
       </div>
       {pending}
@@ -262,61 +369,42 @@ function FoodList({
           {state.foods.length ? "没有符合条件的食品。" : "食品库还是空的。可以在这里新建，或在记录饮食时勾选「另存为常用食品」。"}
         </p>
       )}
-      <div className="k-lib-list">
-        {list.map((f) => {
-          const kind = kindOf(f);
-          return (
-            <div className="k-lib-row" key={f.id}>
-              <FoodThumb
-                name={f.name}
-                picture={foodPicture(f)}
-                onUpload={(cover) => change({ type: "food.put", before: f, after: { ...f, cover } })}
-              />
-              <button type="button" className="k-lib-main" onClick={() => onEdit(f)}>
-                <Dots className="k-lib-name" items={[f.name, f.brand]} />
-                <span className="k-lib-tags">
-                  <span className="k-tag soft">{{ ingredient: "食材", dish: "食物", recipe: "食谱", all: "" }[kind]}</span>
-                  {f.rawState && <span className="k-tag plain">{f.rawState}</span>}
-                  {f.rawMaterials && <span className="k-tag plain">有配料表</span>}
-                  {!!f.components?.length && <span className="k-tag plain">{f.components.length} 种食材</span>}
-                  {!!f.units?.length && <span className="k-tag plain">{f.units.length} 种单位</span>}
-                </span>
-                <small className="k-lib-basis">
-                  <Dots items={[`每 ${f.quantity} ${f.unit}`, <><b>{Math.round(f.kcal)}</b> kcal</>]} />
-                  <Dots
-                    items={[
-                      `蛋白质 ${f.protein === null ? "—" : r1(f.protein)}`,
-                      `脂肪 ${f.fat === null ? "—" : r1(f.fat)}`,
-                      `碳水 ${f.carbs === null ? "—" : r1(f.carbs)}`,
-                    ]}
-                  />
-                </small>
-              </button>
-              {f.recipe && (
-                <button type="button" className="k-link green" onClick={() => onRecipe(f)}>
-                  编辑食谱
-                </button>
-              )}
-              <StarButton
-                name={f.name}
-                on={!!f.starred}
-                onToggle={() => change({ type: "food.put", before: f, after: withStar(f, !f.starred) })}
-              />
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={`删除 ${f.name}`}
-                onClick={() => {
-                  change({ type: "food.delete", before: f });
-                  undoToast(`已从食品库移除「${f.name}」`, () => change({ type: "food.put", before: null, after: f }));
-                }}
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      {arranging && groups.length > 0 && (
+        <div className="k-arrange-bar">
+          <span>拖动食物卡片到其他分组。点组名旁的 <Pencil size={13} /> 可以改名或解散分组。</span>
+          <button type="button" className="primary" onClick={() => setArranging(false)}>
+            完成
+          </button>
+        </div>
+      )}
+      {groups.length ? (
+        <FoodGroups
+          foods={list}
+          groups={groups}
+          row={row}
+          storageKey="daily-balance:library-groups"
+          defaultOpen
+          expanded={!!q}
+          listClass="k-lib-list"
+          onDrop={arranging ? move : undefined}
+          action={(group) => (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`编辑分组「${group}」`}
+              onClick={(e) => {
+                e.preventDefault();
+                if (arranging || !window.matchMedia("(min-width: 701px)").matches) onGroup(group);
+                else setArranging(true);
+              }}
+            >
+              <Pencil size={14} />
+            </button>
+          )}
+        />
+      ) : (
+        <div className="k-lib-list">{list.map(row)}</div>
+      )}
     </section>
   );
 }

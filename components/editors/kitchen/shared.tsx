@@ -1,11 +1,42 @@
 "use client";
-import { useState } from "react";
+import { useState, type InputHTMLAttributes } from "react";
 import { Minus, Plus } from "lucide-react";
 import type { Extra, Nutrition } from "@/lib/types";
 import { EXTRA_NUTRIENTS, nutrientInfo, type ExtraKey } from "@/lib/nutrients";
 import { r1, r2 } from "@/lib/kitchen";
 
 export const ORIGINS = ["自制", "食堂", "餐厅", "便利店", "超市熟食", "其他"] as const;
+
+/**
+ * A number typed as text. What is being typed stays as typed until the field is left, so "1." or "0.0" can be
+ * continued; showing the parsed number instead would drop the trailing point. Empty reports null.
+ */
+export function DecimalInput({
+  value,
+  onValue,
+  format = String,
+  ...rest
+}: {
+  value: number | null | undefined;
+  onValue: (v: number | null) => void;
+  format?: (v: number) => string | number;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "onBlur">) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      inputMode="decimal"
+      {...rest}
+      value={text ?? (value === null || value === undefined ? "" : format(value))}
+      onChange={(e) => {
+        setText(e.target.value);
+        const t = e.target.value.trim();
+        if (t === "") onValue(null);
+        else if (Number.isFinite(Number(t))) onValue(Number(t));
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
 
 const show = (v: number | null, kcal = false) =>
   v === null ? "—" : kcal ? Math.round(v) : r1(v);
@@ -64,7 +95,6 @@ export function Stepper({
   label: string;
   min?: number;
 }) {
-  const [text, setText] = useState<string | null>(null);
   // The buttons move to the neighbouring multiple of `step`, so an odd value (typed, or clamped) rejoins the grid
   // instead of carrying its fraction along: 2.5 → 2 / 3, never 0.1 → 1.1.
   const down = r2((Math.ceil(value / step - 1e-9) - 1) * step);
@@ -74,17 +104,7 @@ export function Stepper({
       <button type="button" aria-label={"减少" + label} disabled={down < min} onClick={() => onChange(down)}>
         <Minus size={14} />
       </button>
-      <input
-        aria-label={label}
-        inputMode="decimal"
-        value={text ?? String(r1(value))}
-        onChange={(e) => {
-          setText(e.target.value);
-          const v = Number(e.target.value);
-          if (e.target.value !== "" && Number.isFinite(v) && v >= min) onChange(v);
-        }}
-        onBlur={() => setText(null)}
-      />
+      <DecimalInput aria-label={label} value={value} format={r1} onValue={(v) => v !== null && v >= min && onChange(v)} />
       <button type="button" aria-label={"增加" + label} onClick={() => onChange(up)}>
         <Plus size={14} />
       </button>
@@ -110,14 +130,12 @@ export function ExtraFields({
         return (
           <label key={key} className="k-extra-row">
             <span>{info.label}</span>
-            <input
-              inputMode="decimal"
+            <DecimalInput
               placeholder="未填"
-              value={value[key] ?? ""}
-              onChange={(e) => {
+              value={value[key]}
+              onValue={(v) => {
                 const next = { ...value };
-                const v = Number(e.target.value);
-                if (e.target.value === "" || !Number.isFinite(v)) delete next[key];
+                if (v === null) delete next[key];
                 else next[key] = v;
                 onChange(next);
               }}

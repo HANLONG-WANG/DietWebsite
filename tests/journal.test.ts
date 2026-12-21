@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { defaultState } from "../lib/data";
 import { makeDay } from "../lib/model";
-import { applyDay, Locked } from "../lib/journal-ops";
+import { applyDay, applySettings, Locked } from "../lib/journal-ops";
 import { storeDay, hydrateDay } from "../lib/day-storage";
 const day = makeDay(defaultState(), "2026-10-19");
 import { food } from "./sample-food";
@@ -74,4 +74,26 @@ test("待同步字段保留首次 before，在最新确认日上重放", () => {
   const result = replay(state, q);
   assert.equal(result.days[day.date].note, "ab");
   assert.deepEqual(result.days[day.date].entries, [food]);
+});
+
+test("a library group's name and members change in one operation", () => {
+  const s = defaultState();
+  s.foods = [
+    { ...food, id: "a", group: "早餐" },
+    { ...food, id: "b", group: "早餐" },
+    { ...food, id: "c", group: "零食" },
+    { ...food, id: "d" },
+  ];
+  // Rename, drop b, take c from another group and d from the ungrouped.
+  applySettings(s, { type: "food.group", from: "早餐", to: "主食", add: ["c", "d"], remove: ["b"] });
+  assert.deepEqual(s.foods.map((f) => f.group ?? null), ["主食", null, "主食", "主食"]);
+  assert.equal("group" in s.foods[1], false);
+  // A food another device moved out meanwhile is not pulled back or ungrouped by a stale edit.
+  s.foods[0] = { ...s.foods[0], group: "零食" };
+  applySettings(s, { type: "food.group", from: "主食", to: "米面", add: [], remove: ["a"] });
+  assert.deepEqual(s.foods.map((f) => f.group ?? null), ["零食", null, "米面", "米面"]);
+  // Dissolving leaves no group key behind.
+  applySettings(s, { type: "food.group", from: "米面", to: null, add: [], remove: [] });
+  assert.deepEqual(s.foods.map((f) => f.group ?? null), ["零食", null, null, null]);
+  assert.equal("group" in s.foods[2], false);
 });

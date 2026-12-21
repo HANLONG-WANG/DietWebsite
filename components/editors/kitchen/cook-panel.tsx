@@ -23,7 +23,7 @@ import {
   AMOUNT_SOURCES,
   NUTRITION_SOURCES,
 } from "@/lib/kitchen";
-import { ExtraFields, NutritionStats, ORIGINS, Stepper, TempTag } from "./shared";
+import { DecimalInput, ExtraFields, NutritionStats, ORIGINS, Stepper, TempTag } from "./shared";
 import { CoverPicker } from "../cover-picker";
 import type { Draft, KitchenActions } from "./types";
 
@@ -396,12 +396,11 @@ export function CookPanel({
             <div className="k-pair">
               <span>称重后可以按克取用</span>
               <span className="k-qty">
-                <input
+                <DecimalInput
                   aria-label="成品净重"
-                  inputMode="decimal"
                   className="k-num"
-                  value={weight ?? ""}
-                  onChange={(e) => setWeight(Number(e.target.value) > 0 ? Number(e.target.value) : null)}
+                  value={weight}
+                  onValue={(v) => setWeight(v !== null && v > 0 ? v : null)}
                 />
                 g
               </span>
@@ -416,7 +415,7 @@ export function CookPanel({
                   {x === 0 ? "只入库" : x === portions ? "全吃" : "1 份"}
                 </button>
               ))}
-              <input aria-label={MEALS[meal] + "份数"} inputMode="decimal" className="k-num" value={eat} onChange={(e) => setEat(Math.max(0, Number(e.target.value) || 0))} />
+              <DecimalInput aria-label={MEALS[meal] + "份数"} className="k-num" value={eat} onValue={(v) => setEat(Math.max(0, v ?? 0))} />
               份
             </span>
           </div>
@@ -546,26 +545,20 @@ function ComponentRow({
           {!c.take && (
             <div className="k-detail-line">
               <span>计入</span>
-              <input
+              <DecimalInput
                 aria-label="计入比例"
-                inputMode="decimal"
                 className="k-num"
-                value={r1(used * 100)}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  if (Number.isFinite(v)) patch({ used: Math.min(1, Math.max(0, v / 100)) });
-                }}
+                value={used * 100}
+                format={r1}
+                onValue={(v) => patch({ used: Math.min(1, Math.max(0, (v ?? 0) / 100)) })}
               />
               <span>% ，或剩余</span>
-              <input
+              <DecimalInput
                 aria-label="剩余量"
-                inputMode="decimal"
                 className="k-num"
-                value={r2(c.quantity - counted)}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  if (Number.isFinite(v)) patch({ used: Math.max(0, Math.min(1, 1 - v / c.quantity)) });
-                }}
+                value={c.quantity - counted}
+                format={r2}
+                onValue={(v) => patch({ used: Math.max(0, Math.min(1, 1 - (v ?? 0) / c.quantity)) })}
               />
               <span>{c.unit}</span>
             </div>
@@ -660,7 +653,6 @@ function BaseEditor({
   onReset?: () => void;
 }) {
   const b = c.base;
-  const num = (v: string) => (v === "" ? null : Number(v));
   return (
     <div className="k-base">
       <small>
@@ -677,12 +669,10 @@ function BaseEditor({
         ).map(([k, label]) => (
           <label key={k}>
             {label}
-            <input
-              inputMode="decimal"
-              value={b[k] ?? ""}
+            <DecimalInput
+              value={b[k]}
               placeholder="未知"
-              onChange={(e) => {
-                const v = num(e.target.value);
+              onValue={(v) => {
                 if (k === "kcal" ? v !== null && v >= 0 : v === null || v >= 0)
                   onChange({ ...b, [k]: v } as Component["base"]);
               }}

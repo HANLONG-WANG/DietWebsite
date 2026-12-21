@@ -11,7 +11,7 @@ import {
   batch,
 } from "./validation";
 import { historicalIntake } from "./energy-plan";
-import { correctBatch } from "./kitchen";
+import { correctBatch, withGroup } from "./kitchen";
 import { sourceJson } from "./model";
 import type { Day, State } from "./types";
 
@@ -152,6 +152,16 @@ export const settingsSchema = z.discriminatedUnion("type", [
     after: meal,
   }),
   z.object({ type: z.literal("food.delete"), before: food }),
+  // Changes a library group as the user changed it: the foods now in group `from` move to `to` (a rename; null
+  // ungroups them), `add` joins them, and `remove` leaves it. Only what the user touched is named, so foods another
+  // device moved meanwhile stay where they are. `from` is null for a new group.
+  z.object({
+    type: z.literal("food.group"),
+    from: food.shape.group.unwrap().nullable(),
+    to: food.shape.group.unwrap().nullable(),
+    add: z.array(z.string().min(1)).max(2000),
+    remove: z.array(z.string().min(1)).max(2000),
+  }),
   z.object({ type: z.literal("meal.delete"), before: meal }),
 ]);
 export type SettingsOp = z.infer<typeof settingsSchema>;
@@ -234,6 +244,15 @@ export function applySettings(s: Settings, op: SettingsOp) {
     if (value === op.before) s.profile.schedule[op.index] = op.after;
     else if (value !== op.after)
       conflicts.push({ name: "每周安排", retry: { ...op, before: value } });
+  } else if (op.type === "food.group") {
+    const inGroup = (f: { group?: string }) => op.from !== null && f.group === op.from;
+    s.foods = s.foods.map((f) =>
+      op.remove.includes(f.id) && inGroup(f)
+        ? withGroup(f, null)
+        : op.add.includes(f.id) || inGroup(f)
+          ? withGroup(f, op.to)
+          : f,
+    );
   } else {
     const list: { id: string; name: string }[] = op.type.startsWith("food.") ? s.foods : s.meals;
     const after = "after" in op ? op.after : null,

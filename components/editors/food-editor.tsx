@@ -5,6 +5,7 @@ import type { Entry, Extra, Food, Meal, Origin, State, Take } from "@/lib/types"
 import { MEALS } from "@/lib/data";
 import { convert, libraryLines, normalizeUnit, nutritionOnly, r2, scaleNutrition } from "@/lib/kitchen";
 import { FoodThumb, foodPicture } from "@/components/ui-kit/food-thumb";
+import { FoodGroups, groupNames } from "@/components/ui-kit/food-groups";
 import { round } from "@/lib/model";
 import { Button, Dots, Field, StarButton } from "@/components/ui-kit/primitives";
 import { CookPanel } from "./kitchen/cook-panel";
@@ -15,6 +16,7 @@ import "./kitchen/kitchen.css";
 
 type Tab = "library" | "cook" | "pantry" | "manual";
 const RECIPES_KEY = "daily-balance:recipes-open";
+const GROUPS_KEY = "daily-balance:entry-groups";
 
 /** Entry fields of a library food, without library-only metadata. */
 export function toDraft(f: Food): Draft {
@@ -179,8 +181,10 @@ function LibraryPanel({
   const recipes = foods.filter((f) => f.recipe && match(f));
   // Recipes are listed once, above, and open in「自己做」.
   const items = foods.filter((f) => match(f) && (entry || !f.recipe)).reverse();
+  // Starred foods are listed once, on top; the rest by the user's groups.
   const starred = items.filter((f) => stars.has(f.id)),
-    others = items.filter((f) => !stars.has(f.id));
+    others = items.filter((f) => !stars.has(f.id)),
+    groups = groupNames(foods);
   const row = (f: Food) => (
     <div key={f.id} className={"library-row" + (selected?.id === f.id ? " selected" : "")}>
       <button
@@ -273,8 +277,14 @@ function LibraryPanel({
           )}
           {starred.length > 0 && <p className="library-group">收藏</p>}
           {starred.map(row)}
-          {starred.length > 0 && others.length > 0 && <p className="library-group">其他</p>}
-          {others.map(row)}
+          {groups.length ? (
+            <FoodGroups foods={others} groups={groups} row={row} storageKey={GROUPS_KEY} defaultOpen={false} expanded={!!q} />
+          ) : (
+            <>
+              {starred.length > 0 && others.length > 0 && <p className="library-group">其他</p>}
+              {others.map(row)}
+            </>
+          )}
         </div>
       </div>
       {/* Outside the scrolling list, so the chosen food's portion stays in view however long the list is. */}

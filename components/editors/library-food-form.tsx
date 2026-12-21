@@ -31,6 +31,7 @@ type Draft = {
   basis: string;
   note: string;
   cover: string;
+  group: string;
 };
 const str = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
 
@@ -57,6 +58,7 @@ function draftOf(f: Partial<Food> | undefined, kind: Draft["kind"]): Draft {
     basis: f?.basis ?? "",
     note: f?.note ?? "",
     cover: f?.cover ?? "",
+    group: f?.group ?? "",
   };
 }
 
@@ -64,6 +66,7 @@ function draftOf(f: Partial<Food> | undefined, kind: Draft["kind"]): Draft {
 export function LibraryFoodForm({
   food,
   kind = "ingredient",
+  groups,
   onSave,
   onEditRecipe,
   onEditLines,
@@ -72,6 +75,8 @@ export function LibraryFoodForm({
   evidence?: React.ReactNode;
   food?: Food;
   kind?: Draft["kind"];
+  /** Groups already used in the library, offered when choosing one. */
+  groups: string[];
   onSave: (food: Food) => void;
   onEditRecipe?: () => void;
   /** Opens the editor for a dish's ingredient lines. */
@@ -136,8 +141,12 @@ export function LibraryFoodForm({
       ...opt("rawMaterials", d.rawMaterials.trim()),
       ...opt("note", d.note.trim()),
       ...opt("cover", d.cover),
+      ...opt("group", d.group.trim()),
     } as Food;
-    onSave(after);
+    // A nutrient stays marked as a known subtotal while its value is not changed here.
+    const value = (f: Food, k: string) => (k in f ? Reflect.get(f, k) : f.extra?.[k as keyof Extra]);
+    const incomplete = food?.incomplete?.filter((k) => value(after, k) === value(food, k));
+    onSave(incomplete?.length ? { ...after, incomplete } : after);
   }
 
   // Lines are stated for one basis amount, so the basis cannot change under them.
@@ -145,28 +154,46 @@ export function LibraryFoodForm({
   const baseUnits = [...new Set([d.unit, ...d.units.flatMap((u) => [u.unit, u.of])].filter(Boolean))];
   return (
     <div className={editing ? "k-lib-form" : "k-lib-form k-readonly"}>
-      <CoverPicker name={d.name || food?.name || "食"} value={d.cover} jobId={food?.sourcePhotos} editing={editing} onChange={(cover) => set("cover", cover)} />
+      <CoverPicker
+        name={d.name || food?.name || "食"}
+        value={d.cover}
+        jobId={food?.sourcePhotos}
+        editing={editing}
+        onChange={(cover) => set("cover", cover)}
+        side={
+          <div className="field">
+            {/* The kind sits on the name's label line instead of a row of its own. */}
+            <div className="k-name-head">
+              <label htmlFor="k-food-name">名称</label>
+              <div className="k-chips k-kind">
+                {(
+                  [
+                    ["ingredient", "食材", "可单独入账，也可作为其他食物的组成"],
+                    ["dish", "食物", "成品或料理，可以有食谱"],
+                  ] as const
+                ).map(([k, label, hint]) => (
+                  <button key={k} type="button" className={d.kind === k ? "on" : ""} title={hint} disabled={!editing} onClick={() => set("kind", k)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input id="k-food-name" maxLength={120} placeholder="例如：鸡胸肉（生）" disabled={!editing} {...text("name")} />
+          </div>
+        }
+      />
       <fieldset className="k-lib-fields" disabled={!editing}>
-      <div className="k-chips">
-        {(
-          [
-            ["ingredient", "食材", "可单独入账，也可作为其他食物的组成"],
-            ["dish", "食物", "成品或料理，可以有食谱"],
-          ] as const
-        ).map(([k, label, hint]) => (
-          <button key={k} type="button" className={d.kind === k ? "on" : ""} title={hint} onClick={() => set("kind", k)}>
-            {label}
-          </button>
-        ))}
-      </div>
       <div className="form-grid">
-        <Field label="名称">
-          <input maxLength={120} placeholder="例如：鸡胸肉（生）" {...text("name")} />
-        </Field>
         <Field label="品牌或具体商品（选填）">
           <input maxLength={120} placeholder="例如：キッコーマン" {...text("brand")} />
         </Field>
+        <Field label="分组（选填）">
+          <input maxLength={30} list="k-groups" placeholder="选择或输入新分组" {...text("group")} />
+        </Field>
       </div>
+      <datalist id="k-groups">
+        {groups.map((g) => <option key={g} value={g} />)}
+      </datalist>
       <h3 className="k-form-h">营养数据</h3>
       <div className="k-basis">
         <span>每</span>

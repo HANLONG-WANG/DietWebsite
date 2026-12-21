@@ -107,6 +107,7 @@ export function MealCard({
                 </button>
               </details>
             </div>
+            {entries.length > 0 && <MealMacros entries={entries} />}
             {entries.length > 0 ? (
               <div className="food-list">
                 {entries.map((e) => (
@@ -180,5 +181,32 @@ export function MealCard({
         );
       })}
     </>
+  );
+}
+
+const macroNames = [
+  ["protein", "蛋白质"],
+  ["fat", "脂肪"],
+  ["carbs", "碳水"],
+] as const;
+
+/** Unknown when no entry states the macro; "≥" the known subtotal when some entry lacks it or has only a part. */
+function MealMacros({ entries }: { entries: Entry[] }) {
+  const sum = totals(entries);
+  return (
+    <div className="meal-macros">
+      {macroNames.map(([key, name]) => {
+        const partial = entries.some((e) => e[key] === null || e.incomplete?.includes(key));
+        return (
+          <span key={key} className={key}>
+            <small>{name}</small>
+            <b>
+              {entries.every((e) => e[key] === null) ? "—" : `${partial ? "≥" : ""}${Math.round(sum[key])}`}
+              {!entries.every((e) => e[key] === null) && <i>g</i>}
+            </b>
+          </span>
+        );
+      })}
+    </div>
   );
 }

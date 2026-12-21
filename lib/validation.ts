@@ -84,6 +84,7 @@ export const food = foodCore.extend({
   method: z.enum(["label", "lookup", "estimate"]).optional(),
   cover: coverId.optional(),
   starred: z.literal(true).optional(),
+  group: z.string().trim().min(1).max(30).optional(),
   recipe: z
     .object({
       components: z.array(component).max(100),

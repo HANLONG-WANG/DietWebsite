@@ -300,6 +300,12 @@ export function withStar(food: Food, on: boolean): Food {
   void _starred;
   return on ? { ...rest, starred: true } : rest;
 }
+/** The food moved to a group; an ungrouped food carries no `group` key. */
+export function withGroup(food: Food, group: string | null): Food {
+  const { group: _group, ...rest } = food;
+  void _group;
+  return group ? { ...rest, group } : rest;
+}
 
 /** A library food's lines for `ratio` of its basis amount, as a journal entry's own lines. */
 export function libraryLines(food: Food, ratio: number): Component[] {

@@ -87,6 +87,8 @@ export type Food = Nutrients & {
   cover?: string;
   /** Starred by the user: listed first when picking a food. Absent when not starred. */
   starred?: true;
+  /** The user's own folder for the food in the library and when picking; absent when ungrouped. */
+  group?: string;
 };
 export type MealTime = {
   time: string;
@@ -108,7 +110,7 @@ export type AnalysisPhoto = {
 export type Entry = Omit<
   Food,
   | "kind" | "recipe" | "units" | "brand" | "rawState" | "prep" | "cooking" | "processing" | "rawMaterials" | "note"
-  | "sourcePhotos" | "evidence" | "components" | "method"
+  | "sourcePhotos" | "evidence" | "components" | "method" | "group"
 > & {
   /** The library food (or recipe) this entry was recorded from; its cover is shown in the journal. */
   foodId?: string;

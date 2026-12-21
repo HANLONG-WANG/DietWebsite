@@ -540,8 +540,56 @@ svg {
   color: #99a18f;
   margin-top: 3px;
 }
+/* The meal's protein, fat and carbs: a strip of three cells under the meal's heading. */
+.meal-macros {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: -2px 21px 14px;
+  padding: 8px 0;
+  border-radius: 9px;
+  background: #f7f8f2;
+}
+.meal-macros > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.meal-macros > span + span {
+  border-left: 1px solid #e6eadc;
+}
+.meal-macros small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #8f9a85;
+  font-size: var(--small-text, 11px);
+}
+.meal-macros small::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+.meal-macros .protein { --dot: #6b8e6e; }
+.meal-macros .fat { --dot: #c99252; }
+.meal-macros .carbs { --dot: #7b92a6; }
+.meal-macros b {
+  color: var(--ink, #263b2e);
+  font-size: calc(14px * var(--text-scale, 1));
+  font-weight: 600;
+}
+.meal-macros i {
+  margin-left: 1px;
+  font-style: normal;
+  font-weight: 400;
+  color: #9aa28f;
+  font-size: 0.8em;
+}
 .meal-head > strong {
   margin-left: auto;
+  white-space: nowrap;
   font-size: 20px;
   font-weight: 500;
 }
@@ -1466,6 +1514,10 @@ details a {
   .meal-head {
     padding: 18px 16px 14px;
   }
+  .meal-macros {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
   .template-preview {
     margin-left: 16px;
     margin-right: 16px;
@@ -1653,6 +1705,10 @@ details a {
   }
   .meal-head {
     padding: 17px 17px 13px;
+  }
+  .meal-macros {
+    margin-left: 17px;
+    margin-right: 17px;
   }
   .meal-head > strong {
     font-size: 19px;
@@ -2258,3 +2314,102 @@ button.food-thumb-upload:disabled { cursor: progress; animation: food-thumb-busy
 .food-thumb.tone-5 { background: #f4e3e5; color: #91505b; }
 .food-row > .k-entry-lines { padding-left: 50px; }
 .library-pick > span:not(.food-thumb) { flex: 1; min-width: 0; }
+.template-checks .template-meal {
+  margin: 14px 0 0;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+/* Dishes sit under their meal's checkbox. */
+.template-checks > div > div {
+  padding-left: 27px;
+}
+/* A user group of library foods, folded or open. */
+.library-folder {
+  color: inherit;
+  font-size: inherit;
+}
+.library-folder > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 4px;
+  border-bottom: 1px solid #eff2e7;
+  color: #55624a;
+  font-size: calc(13px * var(--text-scale));
+}
+.library-folder > summary::-webkit-details-marker {
+  display: none;
+}
+.library-folder > summary svg {
+  color: #9aa28f;
+  transition: transform 0.15s;
+  transform: rotate(-90deg);
+}
+.library-folder[open] > summary svg {
+  transform: none;
+}
+.library-folder > summary b {
+  font-weight: 600;
+}
+.library-folder > summary span {
+  color: #a0aa90;
+  font-size: calc(12px * var(--text-scale));
+}
+.library-folder > summary .icon-button {
+  margin-left: auto;
+}
+.library-folder > .k-lib-list {
+  margin: 8px 0 12px;
+}
+/* Arranging groups on wide screens: cards are dragged onto another section. */
+.k-arrange-bar {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 10px;
+  padding: 10px 14px;
+  border: 1px solid #c9d8bb;
+  border-radius: 10px;
+  background: #f3f7ec;
+  color: #55624a;
+  font-size: calc(13px * var(--text-scale));
+}
+.k-arrange-bar svg {
+  display: inline;
+  vertical-align: -2px;
+}
+.k-arrange-bar .primary {
+  padding: 7px 18px;
+}
+.library-folder.arranging {
+  border-radius: 10px;
+  transition: background 0.12s;
+}
+.library-folder.arranging .k-lib-row {
+  cursor: grab;
+}
+/* While arranging a card is only moved: a press anywhere on it picks up the whole card. */
+.library-folder.arranging .k-lib-row > * {
+  pointer-events: none;
+}
+.library-folder.over {
+  background: #eef4e5;
+  outline: 2px dashed #9fbf86;
+  outline-offset: 2px;
+}
+.library-folder-empty {
+  grid-column: 1 / -1;
+  padding: 18px;
+  border: 1px dashed #cfd8c3;
+  border-radius: 10px;
+  text-align: center;
+  color: #a0aa90;
+}
