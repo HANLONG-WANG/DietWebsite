@@ -50,6 +50,10 @@ import { SettingsPanel } from "@/components/pages/settings";
 import { FoodLibrary } from "@/components/pages/food-library";
 import { fmt } from "@/components/journal/display";
 import { JournalPage } from "@/components/journal/journal-page";
+import { useTrials } from "@/components/journal/use-trials";
+import { AnalysisExport } from "@/components/pages/analysis-export";
+import { MEALS } from "@/lib/data";
+import type { TrialItem } from "@/lib/trial";
 const nav = [
   { id: "journal", label: "日记", en: "Daily journal", icon: LayoutDashboard },
   {
@@ -90,6 +94,7 @@ function JournalShell({ userId }: { userId: string }) {
     setLegacy(null);
   }
   const loadData = store.load;
+  const trials = useTrials(userId, store, state, date);
   const journalDate =
     state && ["journal", "daily", "reviews"].includes(page) ? date : null;
   const photos = useDayPhotos(journalDate, (day, pending) =>
@@ -281,6 +286,65 @@ function JournalShell({ userId }: { userId: string }) {
       />,
     );
   }
+  /** Tries a food out: the same editor, but everything it would write waits in the trial until it is booked. */
+  function trialModal(meal: Meal, item?: TrialItem) {
+    let editing = item;
+    let pending: Pick<TrialItem, "batch" | "foods" | "stars"> = {};
+    const actions: KitchenActions = {
+      record: (draft, favorite) => {
+        const before = editing;
+        // As in the journal: the first record replaces the item being edited, any further one is new.
+        editing = undefined;
+        const foods = [
+          ...(before?.foods ?? []),
+          ...(pending.foods ?? []),
+          ...(favorite ? [{ before: null, after: favorite }] : []),
+        ];
+        const stars = { ...before?.stars, ...pending.stars };
+        const batch = pending.batch ?? before?.batch;
+        pending = {};
+        void trials.put({
+          date,
+          entry: {
+            ...(before?.entry.foodId ? { foodId: before.entry.foodId } : {}),
+            ...draft,
+            meal,
+            id: before?.entry.id ?? crypto.randomUUID(),
+          },
+          ...(batch ? { batch } : {}),
+          ...(foods.length ? { foods } : {}),
+          ...(Object.keys(stars).length ? { stars } : {}),
+        });
+      },
+      putBatch: (_, after) => {
+        pending.batch = after;
+      },
+      putFood: (before, after) => {
+        pending.foods = [...(pending.foods ?? []), { before, after }];
+      },
+      done: (message) => {
+        close();
+        if (message) toast.success(`已加入${MEALS[meal]}试算`);
+      },
+      trial: {
+        pots: Object.fromEntries(
+          trials.items.flatMap((i) => (i.batch ? [[i.batch.id, MEALS[i.entry.meal]]] : [])),
+        ),
+      },
+    };
+    setModal(
+      <FoodEditor
+        state={trials.preview ?? s}
+        date={date}
+        meal={meal}
+        entry={item?.entry}
+        actions={actions}
+        onStar={(id, on) => {
+          pending.stars = { ...pending.stars, [id]: on };
+        }}
+      />,
+    );
+  }
   function weightModal(weightDate = date, editing = false) {
     setModal(
       <WeightEditor
@@ -440,6 +504,15 @@ function JournalShell({ userId }: { userId: string }) {
               photos={photos}
               setModal={setModal}
               foodModal={foodModal}
+              trials={trials}
+              trialModal={trialModal}
+              openExport={() =>
+                setModal(
+                  <div className="modal-body">
+                    <AnalysisExport getAnalysis={() => store.analysisSnapshot()} />
+                  </div>,
+                )
+              }
               deleteEntry={deleteEntry}
               deletePhoto={deletePhoto}
               deleteRide={deleteRide}

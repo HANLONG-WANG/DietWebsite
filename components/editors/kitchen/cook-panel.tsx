@@ -25,6 +25,7 @@ import {
 } from "@/lib/kitchen";
 import { DecimalInput, ExtraFields, NutritionStats, ORIGINS, Stepper, TempTag } from "./shared";
 import { CoverPicker } from "../cover-picker";
+import { localCover } from "@/lib/client/covers";
 import type { Draft, KitchenActions } from "./types";
 
 const stepFor = (unit: string) => (unit === "克" || unit === "毫升" ? 10 : 1);
@@ -191,6 +192,7 @@ export function CookPanel({
       return;
     }
     if (!entry && !editBatch && eat > portions) return setError("本次食用份数超过制作份数");
+    if (actions.trial && !entry && !(eat > 0)) return setError("试算需要填写本餐吃多少");
     // A line keeps the time it was first taken; a new line in a corrected record dates from the cooking.
     const at = editBatch?.createdAt ?? new Date().toISOString();
     const components = rows.map((c) => (c.take ? { ...c, take: { ...c.take, at: c.take.at || at } } : c));
@@ -336,6 +338,7 @@ export function CookPanel({
           label={editRecipe ? "封面" : "照片"}
           fallback={sourceCover}
           fallbackNote="未上传时显示食谱封面"
+          store={actions.trial && localCover}
           onChange={setCover}
         />
       )}
@@ -370,6 +373,7 @@ export function CookPanel({
       {adding && (
         <IngredientPicker
           foods={state.foods}
+          pots={actions.trial?.pots}
           stock={recipeMode && !batchMode ? [] : stock.map((x) => x.batch).filter((b) => b.id !== editBatch?.id)}
           onFood={(f) => {
             setRows([...rows, componentFromFood(f)]);
@@ -410,7 +414,7 @@ export function CookPanel({
           <div className="k-pair">
             <b>{MEALS[meal]}吃多少</b>
             <span className="k-chips">
-              {[...new Set([0, Math.min(1, portions), portions])].map((x) => (
+              {[...new Set([...(actions.trial ? [] : [0]), Math.min(1, portions), portions])].map((x) => (
                 <button key={x} type="button" className={x === eat ? "on" : ""} onClick={() => setEat(x)}>
                   {x === 0 ? "只入库" : x === portions ? "全吃" : "1 份"}
                 </button>
@@ -467,12 +471,12 @@ export function CookPanel({
           )}
           {!entry && !recipeMode && (
             <small>
-              {eat > portions ? "超出制作份数，请调整" : eat < portions ? `剩余 ${r2(portions - eat)} 份存入食品储备` : "本次全部吃完"}
+              {eat > portions ? "超出制作份数，请调整" : eat < portions ? `${actions.trial ? "入账后" : ""}剩余 ${r2(portions - eat)} 份存入食品储备` : "本次全部吃完"}
             </small>
           )}
         </div>
         <button type="button" className="primary" onClick={submit}>
-          {entry ? "保存修改" : batchMode ? "预览更正影响" : recipeMode ? "保存食谱" : eat === 0 ? "存入食品储备" : eat < portions ? `记录${MEALS[meal]}并入库` : `记录${MEALS[meal]}`}
+          {entry ? "保存修改" : batchMode ? "预览更正影响" : recipeMode ? "保存食谱" : actions.trial ? "加入试算" : eat === 0 ? "存入食品储备" : eat < portions ? `记录${MEALS[meal]}并入库` : `记录${MEALS[meal]}`}
         </button>
       </div>
       {error && <p className="k-alert">{error}</p>}
@@ -574,7 +578,7 @@ function ComponentRow({
               }
             />
           )}
-          {c.take && <p className="k-note">从食品储备取用，保存时扣减余量。</p>}
+          {c.take && <p className="k-note">从食品储备取用，{actions.trial ? "入账" : "保存"}时扣减余量。</p>}
           <div className="k-sources">
             <label>
               用量来源
@@ -693,12 +697,15 @@ function BaseEditor({
 function IngredientPicker({
   foods,
   stock,
+  pots = {},
   onFood,
   onBatch,
   onTemp,
 }: {
   foods: Food[];
   stock: Batch[];
+  /** Batches that only exist in a trial, with the meal that cooks them. */
+  pots?: Record<string, string>;
   onFood: (f: Food) => void;
   onBatch: (b: Batch) => void;
   onTemp: (c: Component) => void;
@@ -719,7 +726,7 @@ function IngredientPicker({
           .map((b) => (
             <button type="button" key={b.id} className="k-stock-chip" onClick={() => onBatch(b)}>
               ＋ {b.name}
-              <small>储备 · {b.date.slice(5).replace("-", "/")} 制作</small>
+              <small>{pots[b.id] ? `${pots[b.id]}试算` : `储备 · ${b.date.slice(5).replace("-", "/")} 制作`}</small>
             </button>
           ))}
         {matches.map((f) => (

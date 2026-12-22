@@ -4,7 +4,7 @@ import { MonthCalendar } from "./month-calendar";
 import { dayLabel } from "./display";
 import { toast } from "sonner";
 import { EntryPicker, detailsOnly } from "@/components/editors/entry-picker";
-import { Plus, ScanLine, Copy } from "lucide-react";
+import { Plus, ScanLine, Copy, FileArchive } from "lucide-react";
 import { today, addDays } from "@/lib/model";
 import { Button } from "@/components/ui-kit/primitives";
 import { SavedMealPicker } from "@/components/editors/saved-meal-picker";
@@ -31,6 +31,9 @@ export function JournalPage({
   photos,
   setModal,
   foodModal,
+  trials,
+  trialModal,
+  openExport,
   deleteEntry,
   deletePhoto,
   deleteRide,
@@ -41,7 +44,7 @@ export function JournalPage({
   addEntries,
   weightModal,
   navigate,
-}: JournalProps & { pendingDays: string[] }) {
+}: JournalProps & { pendingDays: string[]; openExport: () => void }) {
   const [calendar, setCalendar] = useState(false);
   return (
     <>
@@ -51,7 +54,12 @@ export function JournalPage({
           <h1>{date === today() ? "好好吃饭，慢慢变轻。" : "回看这一天。"}</h1>
           <p>记录真实的生活，让变化有迹可循。</p>
         </div>
-        {dateNav(() => setCalendar(!calendar), calendar)}
+        <div className="heading-tools">
+          <button className="text-button" onClick={openExport}>
+            <FileArchive size={15} /> 导出分析包
+          </button>
+          {dateNav(() => setCalendar(!calendar), calendar)}
+        </div>
       </div>
       <HistoryStrip state={s} date={date} onSelect={setDate} />
       {calendar && (
@@ -68,6 +76,7 @@ export function JournalPage({
       <EnergyCard
         d={d}
         sum={sum}
+        trials={trials}
         burn={burn}
         s={s}
         change={change}
@@ -149,6 +158,8 @@ export function JournalPage({
             photos={photos}
             setModal={setModal}
             foodModal={foodModal}
+            trials={trials}
+            trialModal={trialModal}
             deleteEntry={deleteEntry}
             deletePhoto={deletePhoto}
             deletingPhoto={deletingPhoto}

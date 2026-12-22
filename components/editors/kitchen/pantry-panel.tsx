@@ -103,7 +103,7 @@ export function PantryPanel({
             <span>
               <b>{b.name}</b>
               <small>
-                {b.date.slice(5).replace("-", "/")} 制作 · {remainingText(b, s)}
+                {actions.trial?.pots[b.id] ? `${actions.trial.pots[b.id]}试算，还没入账` : `${b.date.slice(5).replace("-", "/")} 制作`} · {remainingText(b, s)}
               </small>
             </span>
             <i style={{ width: `${Math.max(0, s.remaining) * 100}%` }} />
@@ -146,7 +146,7 @@ export function PantryPanel({
           share={share}
           grams={activeMode === "gram" ? value : null}
           list={list.filter((x) => x.batch.id !== batch.id && x.status.remaining > 1e-6)}
-          onCalibrate={(grams) => {
+          onCalibrate={actions.trial ? undefined : (grams) => {
             // Water loss only: the remaining nutrition stays, the weight is corrected, then all of it is eaten.
             const at = new Date().toISOString();
             const calibrated: Batch = { ...batch, events: [...batch.events, { id: newId(), at, kind: "calibrate", weight: grams }] };
@@ -203,7 +203,7 @@ export function PantryPanel({
           <div className="k-foot">
             <strong>取用后{remainingText(batch, { ...status, remaining: status.remaining - share, remainingWeight: status.gramsPerShare === null ? null : (status.remaining - share) * status.gramsPerShare })}</strong>
             <button type="button" className="primary" onClick={() => record(take(share))}>
-              {entry ? "保存修改" : `记录${MEALS[meal]}`}
+              {entry ? "保存修改" : actions.trial ? "加入试算" : `记录${MEALS[meal]}`}
             </button>
           </div>
         </>
@@ -230,7 +230,8 @@ function Shortage({
   share: number;
   grams: number | null;
   list: { batch: Batch; status: BatchStatus }[];
-  onCalibrate: (grams: number) => void;
+  /** Absent while trying a food out: weighing the pot is a real change to the pantry. */
+  onCalibrate?: (grams: number) => void;
   onAll: () => void;
   onSplit: () => void;
   onOther: (other: { batch: Batch; status: BatchStatus }) => void;
@@ -247,7 +248,7 @@ function Shortage({
     <div className="k-shortage">
       <h3>食用量超过剩余储备</h3>
       <p>{left}</p>
-      {grams !== null && (
+      {onCalibrate && grams !== null && (
         <button type="button" onClick={() => onCalibrate(grams)}>
           <b>校准剩余重量并全部吃完</b>
           <small>只因水分变化时使用：剩余重量改为 {grams} 克，剩余营养不变。</small>

@@ -1,0 +1,12 @@
+/* Foods being tried out: dashed, so they never read as recorded. */
+.trial-block { margin: 4px 21px 14px; padding: 0 12px 10px; border: 1.5px dashed #bfcdb2; border-radius: 12px; background: #fafcf6; }
+.trial-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 2px 7px; }
+.trial-head > span { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-weight: 600; font-size: calc(12.5px * var(--text-scale)); }
+.trial-head > small { color: var(--muted); font-size: calc(12px * var(--text-scale)); }
+.trial-block .food-row[data-short="true"] .food-name, .trial-block .food-row .trial-short { color: #a85547; }
+.trial-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 10px; border-top: 1px solid #ecf0e4; }
+.trial-foot > small { flex: 1; color: #8a6a2f; font-size: calc(12px * var(--text-scale)); line-height: 1.45; }
+.trial-foot button { flex: none; margin: 0; min-height: 38px; padding: 6px 16px; }
+.trial-before { color: #9aa28f; font-size: .7em; }
+.after-trial { outline: 1.5px dashed #cbd7bf; outline-offset: -1.5px; }
+@media (max-width: 1180px) { .trial-block { margin-inline: 16px; padding-inline: 10px; } }

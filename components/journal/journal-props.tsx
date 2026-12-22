@@ -4,6 +4,8 @@ import { type ReactNode } from "react";
 import { useDayPhotos } from "@/components/journal/photo-journal";
 import { type State, type Day, type Entry, type Meal } from "@/lib/types";
 import { totals } from "@/lib/model";
+import type { TrialItem } from "@/lib/trial";
+import type { Trials } from "./use-trials";
 export type JournalProps = {
   s: State;
   d: Day;
@@ -19,6 +21,9 @@ export type JournalProps = {
   photos: ReturnType<typeof useDayPhotos>;
   setModal: (modal: ReactNode) => void;
   foodModal: (meal: Meal, entry?: Entry) => void;
+  trials: Trials;
+  /** Opens the food editor for a trial food; nothing is recorded until the meal's trial is booked. */
+  trialModal: (meal: Meal, item?: TrialItem) => void;
   deleteEntry: (entry: Entry) => void;
   deletePhoto: (id: string, entryId?: string) => Promise<void>;
   deleteRide: (id: string) => Promise<void>;

@@ -36,6 +36,7 @@
 }
 .ledger-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 8.5px; }
 .ledger-arc { stroke: var(--sage); stroke-linecap: round; transition: stroke-dashoffset .5s, stroke .3s; }
+.ledger-arc.trial { opacity: .38; }
 .ledger-ring span, .ledger-ring small { font-size: calc(10.5px * var(--text-scale)); }
 .ledger-ring strong { font-size: 28px; letter-spacing: -.04em; color: var(--ink); }
 .ledger-summary { min-width: 0; color: var(--muted); font-size: calc(12px * var(--text-scale)); }

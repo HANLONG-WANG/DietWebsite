@@ -2196,7 +2196,7 @@ details a {
 }
 
 .date-nav .open-calendar { display: flex; align-items: center; justify-content: center; gap: 8px; width: auto; flex: 1; min-height: 44px; padding-inline: 10px; }
-.meal-actions > div { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); width: 100%; gap: 8px; }
+.meal-actions > div { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); width: 100%; gap: 8px; }
 .meal-actions .text-button { justify-content: center; min-height: 44px; white-space: nowrap; background: var(--bg); border-radius: 8px; }
 .meal-more { position: relative; }
 .meal-more summary { list-style: none; display: grid; place-items: center; cursor: pointer; min-width: 36px; min-height: 44px; }
@@ -2412,4 +2412,13 @@ button.food-thumb-upload:disabled { cursor: progress; animation: food-thumb-busy
   border-radius: 10px;
   text-align: center;
   color: #a0aa90;
+}
+.heading-tools { display: flex; align-items: center; gap: 16px; }
+.heading-tools > .text-button { white-space: nowrap; min-height: 44px; }
+.food-editor > .trial-hint { color: var(--muted); font-size: calc(12.5px * var(--text-scale)); margin: -10px 0 10px; }
+@media (max-width: 700px) {
+  .heading-tools { width: 100%; gap: 10px; }
+  .heading-tools > .text-button { order: 1; }
+  .heading-tools > .date-nav { flex: 1; min-width: 0; width: auto; }
+  .heading-tools .open-calendar { min-width: 0; gap: 5px; padding-inline: 2px; }
 }

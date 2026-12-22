@@ -5,7 +5,8 @@ import type { Entry, Food, State } from "@/lib/types";
 import { uploadCover } from "@/lib/client/covers";
 import { useLightbox } from "./lightbox";
 
-export const coverUrl = (id: string) => `/api/food-covers?id=${id}`;
+/** A food being tried out keeps its photo as a data URL in place of an id. */
+export const coverUrl = (id: string) => (id.startsWith("data:") ? id : `/api/food-covers?id=${id}`);
 type Picture = { src: string; images: string[] };
 
 /**
@@ -44,7 +45,7 @@ function tone(name: string) {
 const initial = (name: string) => name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "食";
 
 /** The first character on a colour; with `onUpload`, tapping it picks a photo and hands back its cover id. */
-function Placeholder({ name, onUpload }: { name: string; onUpload?: (cover: string) => void }) {
+function Placeholder({ name, onUpload, store = uploadCover }: { name: string; onUpload?: (cover: string) => void; store?: (file: File) => Promise<string> }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const className = `food-thumb food-thumb-empty tone-${tone(name)}`;
@@ -57,7 +58,7 @@ function Placeholder({ name, onUpload }: { name: string; onUpload?: (cover: stri
   async function upload(file: File) {
     setBusy(true);
     try {
-      onUpload!(await uploadCover(file));
+      onUpload!(await store(file));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "照片上传失败，请重试");
     } finally {
@@ -94,21 +95,23 @@ function Placeholder({ name, onUpload }: { name: string; onUpload?: (cover: stri
 
 /**
  * A square picture of a food. With `zoom`, tapping it opens the full-size viewer; with `onUpload`, tapping the
- * placeholder of a food without a picture uploads one.
+ * placeholder of a food without a picture uploads one (or keeps it where `store` puts it).
  */
 export function FoodThumb({
   name,
   picture,
   zoom = true,
   onUpload,
+  store,
 }: {
   name: string;
   picture: Picture | null;
   zoom?: boolean;
   onUpload?: (cover: string) => void;
+  store?: (file: File) => Promise<string>;
 }) {
   const lightbox = useLightbox(picture?.images ?? [], name);
-  if (!picture) return <Placeholder name={name} onUpload={onUpload} />;
+  if (!picture) return <Placeholder name={name} onUpload={onUpload} store={store} />;
   const img = <img src={picture.src} alt="" loading="lazy" />;
   if (!zoom) return <span className="food-thumb">{img}</span>;
   return (

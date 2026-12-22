@@ -7,6 +7,8 @@ type Confirm = {
   body: string;
   confirmLabel?: string;
   danger?: boolean;
+  /** Only tells something: no cancel button. */
+  notice?: boolean;
 };
 type Prompt = { title: string; label: string; defaultValue: string };
 type Dialogs = {
@@ -75,13 +77,15 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                   />
                 )}
                 <div className="chips">
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => finish(null)}
-                  >
-                    取消
-                  </button>
+                  {!("notice" in active && active.notice) && (
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => finish(null)}
+                    >
+                      取消
+                    </button>
+                  )}
                   <button
                     className={
                       "primary" +

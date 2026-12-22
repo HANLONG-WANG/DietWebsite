@@ -6,6 +6,7 @@ type Record = Pending & { order: number; members?: string[] };
 export class Outbox {
   readonly key: string;
   private prefix: string;
+  private lastOrder = 0;
   constructor(user: string) {
     this.key = "daily-balance-queue:" + user;
     this.prefix = this.key + "/";
@@ -40,11 +41,10 @@ export class Outbox {
     return queue;
   }
   add(op: Op) {
-    const record = {
-      ...op,
-      opId: crypto.randomUUID(),
-      order: performance.timeOrigin + performance.now(),
-    };
+    // The clock is coarse: operations added back to back would tie and be sent in random order, e.g. a pantry take
+    // before the batch it draws from.
+    this.lastOrder = Math.max(performance.timeOrigin + performance.now(), this.lastOrder + 0.001);
+    const record = { ...op, opId: crypto.randomUUID(), order: this.lastOrder };
     localStorage.setItem(this.prefix + record.opId, JSON.stringify(record));
     return this.summary().some(
       (item) => item.members && item.members.length > 1,

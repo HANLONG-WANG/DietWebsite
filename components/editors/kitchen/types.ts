@@ -8,4 +8,9 @@ export type KitchenActions = {
   putBatch: (before: Batch | null, after: Batch) => void;
   putFood: (before: Food | null, after: Food) => void;
   done: (message?: string) => void;
+  /**
+   * Set while trying a food out: the actions above keep everything in this browser until the trial is booked.
+   * `pots` names the meal whose trial cooks a batch that is not in stock yet, by batch id.
+   */
+  trial?: { pots: Record<string, string> };
 };

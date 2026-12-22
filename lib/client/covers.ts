@@ -31,6 +31,38 @@ export async function uploadCovers(files: File[], job?: string): Promise<string[
   return body.ids;
 }
 
+/**
+ * Turns a photo the user picked into a cover that stays in this browser, for a food that is only being tried out:
+ * the picture itself, as a data URL, stands in for the cover id until the trial is booked.
+ */
+export async function localCover(file: File): Promise<string> {
+  const cover = await coverFile(await preparePhoto(file));
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(Error("照片读取失败，请换一张"));
+    reader.readAsDataURL(cover);
+  });
+}
+/** Uploads every local cover found in `value` and returns the stored id of each. */
+export async function uploadLocalCovers(value: unknown): Promise<Map<string, string>> {
+  const found = [...new Set(JSON.stringify(value).match(/data:image\/jpeg;base64,[A-Za-z0-9+/=]+/g) ?? [])];
+  const ids = new Map<string, string>();
+  for (const url of found) {
+    const blob = await (await fetch(url)).blob();
+    const [id] = await uploadCovers([new File([blob], "cover.jpg", { type: "image/jpeg" })]);
+    ids.set(url, id);
+  }
+  return ids;
+}
+/** `value` with local covers replaced by their stored ids. */
+export function withStoredCovers<T>(value: T, ids: Map<string, string>): T {
+  if (!ids.size) return value;
+  let text = JSON.stringify(value);
+  for (const [url, id] of ids) text = text.replaceAll(url, id);
+  return JSON.parse(text);
+}
+
 /** Turns a photo the user picked into a stored cover and returns its id. */
 export async function uploadCover(file: File): Promise<string> {
   const [id] = await uploadCovers([await coverFile(await preparePhoto(file))]);

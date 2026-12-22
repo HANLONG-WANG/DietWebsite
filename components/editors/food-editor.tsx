@@ -81,10 +81,12 @@ export function FoodEditor({
         ["pantry", "食品储备"],
         ["manual", "手动热量"],
       ];
+  const submitLabel = entry ? "保存修改" : actions.trial ? "加入试算" : "加入" + MEALS[meal];
   return (
     <div className="modal-body food-editor food-entry-editor">
       <p className="eyebrow">FOOD JOURNAL</p>
-      <h2>{entry ? "编辑食物" : "给" + MEALS[meal] + "添一笔"}</h2>
+      <h2>{actions.trial ? (entry ? "编辑试算" : `试算 · 给${MEALS[meal]}添一笔`) : entry ? "编辑食物" : "给" + MEALS[meal] + "添一笔"}</h2>
+      {actions.trial && <p className="trial-hint">只在这台设备上试算，入账时才会写入日记、储备和食品库。</p>}
       {entry?.id.startsWith("photo-") && (
         <RecognitionNote entry={entry} onSupplement={onSupplement && (() => onSupplement(entry.id.match(/^photo-(.+)-\d+$/)![1]))} />
       )}
@@ -98,8 +100,8 @@ export function FoodEditor({
       {tab === "library" && (
         <LibraryPanel
           foods={state.foods}
-          meal={meal}
           entry={entry}
+          submitLabel={submitLabel}
           onStar={onStar}
           onCook={(r) => {
             setRecipe(r);
@@ -118,7 +120,7 @@ export function FoodEditor({
       {tab === "manual" && (
         <ManualForm
           entry={entry}
-          submitLabel={entry ? "保存修改" : "加入" + MEALS[meal]}
+          submitLabel={submitLabel}
           allowFavorite
           onSubmit={(food, favorite) => {
             // A recognized entry keeps its lines; values typed here are the user's and survive re-recognition.
@@ -140,15 +142,15 @@ export function FoodEditor({
 
 function LibraryPanel({
   foods,
-  meal,
   entry,
+  submitLabel,
   onStar,
   onCook,
   onSave,
 }: {
   foods: Food[];
-  meal: Meal;
   entry?: Entry;
+  submitLabel: string;
   onStar?: (id: string, on: boolean) => void;
   onCook: (recipe: Food) => void;
   onSave: (draft: Draft) => void;
@@ -344,7 +346,7 @@ function LibraryPanel({
             })
           }
         >
-          {entry ? "保存修改" : "加入" + MEALS[meal]}
+          {submitLabel}
         </Button>
       </div>
     </>

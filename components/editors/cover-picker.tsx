@@ -9,7 +9,8 @@ import { coverFile, uploadCover, uploadCovers } from "@/lib/client/covers";
  * The picture shown in lists and the journal: upload one, or take one of the photos a library entry was built from.
  * `fallback` is the cover shown while none is chosen, such as the recipe's own. With `side`, that content sits
  * beside the picture instead of the label and upload button: tapping the placeholder uploads, and only changing
- * or removing a chosen picture, or picking a source photo, stays as links below.
+ * or removing a chosen picture, or picking a source photo, stays as links below. `store` keeps a picked photo and
+ * returns its cover id; by default it is uploaded.
  */
 export function CoverPicker({
   name,
@@ -20,6 +21,7 @@ export function CoverPicker({
   jobId,
   editing = true,
   side,
+  store = uploadCover,
   onChange,
 }: {
   name: string;
@@ -30,6 +32,7 @@ export function CoverPicker({
   jobId?: string;
   editing?: boolean;
   side?: ReactNode;
+  store?: (file: File) => Promise<string>;
   onChange: (cover: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -75,7 +78,7 @@ export function CoverPicker({
   );
   return (
     <div className={side ? "k-cover k-cover-named" : "k-cover"}>
-      <FoodThumb name={name} picture={picture} onUpload={editing ? onChange : undefined} />
+      <FoodThumb name={name} picture={picture} onUpload={editing ? onChange : undefined} store={store} />
       <div className="k-cover-side">
         {side ?? <b>{label}</b>}
         {side ? null : editing ? (
@@ -94,7 +97,7 @@ export function CoverPicker({
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) void use(() => uploadCover(file));
+            if (file) void use(() => store(file));
           }}
         />
       </div>

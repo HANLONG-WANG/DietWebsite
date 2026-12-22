@@ -322,7 +322,7 @@ export type CorrectionResult = {
 };
 
 /** Rebuilds a stock line from its batch: same user input, new share and nutrition. */
-function restock(c: Component, batch: Batch, take: Take): Component {
+export function restock(c: Component, batch: Batch, take: Take): Component {
   const n = batchNutrition(batch, take.share);
   return { ...c, take, base: { ...scaleNutrition(n, 1 / c.quantity), quantity: 1, unit: c.unit } };
 }

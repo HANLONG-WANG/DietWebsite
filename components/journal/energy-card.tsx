@@ -4,7 +4,8 @@ import { useDialogs } from "@/components/ui-kit/dialogs";
 import { dayLabel } from "./display";
 import { dayPlan } from "@/lib/energy-plan";
 import { DatePlanEditor } from "@/components/editors/deficit-plan";
-import { round, today, usableDay } from "@/lib/model";
+import { MEALS } from "@/lib/data";
+import { round, today, totals, usableDay } from "@/lib/model";
 import type { JournalProps } from "./journal-props";
 import { MacroBalance } from "./macro-balance";
 import "./energy-card.css";
@@ -14,12 +15,18 @@ function amount(n: number | null) {
   return n === null ? "—" : <>{format(n)} <small>kcal</small></>;
 }
 
-export function EnergyCard({ d, sum, burn, s, change, setModal, close, deletingPhoto, pendingPhotos, setDayComplete }:
-  Pick<JournalProps, "d" | "sum" | "burn" | "s" | "change" | "setModal" | "close" | "deletingPhoto" | "setDayComplete"> & { pendingPhotos: number }) {
+export function EnergyCard({ d, sum: recorded, trials, burn, s, change, setModal, close, deletingPhoto, pendingPhotos, setDayComplete }:
+  Pick<JournalProps, "d" | "sum" | "trials" | "burn" | "s" | "change" | "setModal" | "close" | "deletingPhoto" | "setDayComplete"> & { pendingPhotos: number }) {
   const { confirm } = useDialogs();
   const plan = dayPlan(s, d, burn);
+  // With foods being tried out, the ledger shows the day as it would be with all of them booked.
+  const trial = d.complete ? [] : trials.items.map((i) => i.entry);
+  const shown = trial.length ? { ...d, entries: [...d.entries, ...trial] } : d;
+  const sum = trial.length ? totals(shown.entries) : recorded;
+  const trialMeals = Object.entries(MEALS).filter(([meal]) => trial.some((e) => e.meal === meal)).map(([, name]) => name);
   const reference = plan.intake;
   const ratio = reference !== null && reference > 0 ? sum.kcal / reference : null;
+  const recordedRatio = reference !== null && reference > 0 ? recorded.kcal / reference : 0;
   const remaining = ratio !== null && reference !== null && plan.deficit !== null ? round(reference - sum.kcal) : null;
   const over = remaining !== null && remaining < 0;
   const historical = plan.source === "historical";
@@ -55,25 +62,27 @@ export function EnergyCard({ d, sum, burn, s, change, setModal, close, deletingP
         <div className="ledger-ring">
           <svg viewBox="0 0 112 112" aria-hidden="true">
             <circle cx="56" cy="56" r="47" stroke="#E3E8DD" />
-            {ratio !== null && ratio > 0 && <circle className="ledger-arc" cx="56" cy="56" r="47"
+            {ratio !== null && ratio > 0 && <circle className={trial.length ? "ledger-arc trial" : "ledger-arc"} cx="56" cy="56" r="47"
               pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - Math.min(1, ratio))} />}
+            {trial.length > 0 && recordedRatio > 0 && <circle className="ledger-arc" cx="56" cy="56" r="47"
+              pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - Math.min(1, recordedRatio))} />}
           </svg>
-          <span>已记录摄入</span><strong>{format(sum.kcal)}</strong><small>kcal</small>
+          <span>{trial.length ? "试算后摄入" : "已记录摄入"}</span><strong>{format(sum.kcal)}</strong><small>kcal</small>
         </div>
         <div className="ledger-summary">
           {remaining !== null ? <>
-            <span>{diffLabel}</span>
+            <span>{trial.length ? "试算后" : ""}{diffLabel}</span>
             <div className="ledger-difference">{amount(Math.abs(remaining))}</div>
           </> : <b>{reference === null ? "尚未设置计划" : reference <= 0 ? "计划缺口已达到或超过估计消耗" : targetLabel}</b>}
           {reference !== null && reference > 0 && <div className="ledger-target">
             {remaining !== null && targetLabel} <strong>{format(reference)}</strong> kcal
             {ratio !== null && <b>{Math.round(ratio * 100)}%</b>}
           </div>}
-          <p>{over ? "偶尔多吃一点没关系，明天恢复节奏就好" :
+          <p>{trial.length ? `已记录 ${format(recorded.kcal)} kcal，${trialMeals.join("、")}试算 +${format(sum.kcal - recorded.kcal)} kcal` : over ? "偶尔多吃一点没关系，明天恢复节奏就好" :
             d.complete ? "当日饮食已记全" : d.entries.length ? "当日饮食记录中" : "今天还没有已入账的食品"}</p>
         </div>
       </div>
-      <MacroBalance key={d.date} d={d} sum={sum} deficit={plan.source === "plan" ? plan.deficit : null} />
+      <MacroBalance key={d.date} d={shown} sum={sum} deficit={plan.source === "plan" ? plan.deficit : null} />
       <div className="ledger-formula">
         <div><span>总消耗</span><strong>{amount(burn)}</strong></div>
         <span>−</span>
